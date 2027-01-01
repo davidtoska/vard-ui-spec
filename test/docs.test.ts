@@ -11,8 +11,10 @@ import {
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { compile as compileService } from "vard-spec";
 import { ICONS, validate } from "vard-ui-format";
 import * as library from "../src/index.ts";
+import ordersSpec from "./fixtures/orders.vard.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
@@ -26,13 +28,17 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 const PRELUDE = `
 import { compile, field, fixed, group, interfaceFor, link, output, param, screen, serviceTypes, text } from "vard-ui-spec";
 import { type Service, service } from "./service.ts";
+import { type Service as Orders, service as orders } from "./orders.ts";
 const ui = interfaceFor<Service>(service);
 void [compile, serviceTypes];
 `;
+// The service of the one example that the tasks service cannot give: rows of a relation to many.
+const orders = library.serviceTypes(compileService(ordersSpec), { client: "web" });
 
 test("the code in the documentation works", async () => {
   copyFileSync(join(root, "examples/tasks/service.ts"), join(dir, "service.ts"));
   copyFileSync(join(root, "examples/tasks/vard.json"), join(dir, "vard.json"));
+  writeFileSync(join(dir, "orders.ts"), orders);
   const files = { "readme.ts": "README.md", "start.ts": "docs/getting-started.md" };
   for (const [file, path] of Object.entries(files)) {
     const found = examples(path);
@@ -90,6 +96,33 @@ test("the guide covers the whole language, and names only what exists", () => {
   for (const name of Object.keys(library.interfaceFor({ id: "x", version: "1" }))) {
     assert.ok(guide.includes(`ui.${name}(`), name);
   }
+  // The line of service.ts that the guide shows is the line that is written.
+  const shown = guide.match(/^"order\.get": .*$/m)![0];
+  assert.ok(orders.includes(`\n    ${shown}\n`), shown);
+  // The options of a filter and of rows, as the guide lists them, are those of the format.
+  const schema = JSON.parse(read("node_modules/vard-ui-format/schema/vard-ui-1.schema.json"));
+  const keys = (heading: string) =>
+    [
+      ...guide
+        .split(`\n### ${heading}\n`)[1]!
+        .split("\n## ")[0]!
+        .matchAll(/^\| `([a-z]+)` \|/gm),
+    ]
+      .map((m) => m[1])
+      .sort();
+  // The object of the schema that has the keys `marks`, wherever it is.
+  const inSchema = (marks: string[], node: any = schema): string[] | undefined => {
+    if (typeof node !== "object" || node === null) return undefined;
+    if (node.properties && marks.every((mark) => Object.hasOwn(node.properties, mark)))
+      return Object.keys(node.properties).sort();
+    for (const inner of Object.values(node)) {
+      const found = inSchema(marks, inner);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  assert.deepEqual(keys("Filters"), inSchema(["param", "initial"]));
+  assert.deepEqual(keys("rows"), inSchema(["relation"]));
   const listed = guide
     .match(/The icons are (.+)\./)![1]!
     .replaceAll(" and ", ", ")

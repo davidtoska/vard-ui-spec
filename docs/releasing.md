@@ -11,8 +11,8 @@ All work happens on `main`. Every release has a git tag, and both repositories a
 5. Tag that commit, and push the tag:
 
    ```sh
-   git tag -a v0.1.0 -m "vard-ui-spec 0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.2.0 -m "vard-ui-spec 0.2.0"
+   git push origin v0.2.0
    ```
 
 6. To publish on npm, do it from the tag with `pnpm publish`. vard-ui-format must be there first, and `package.json` must name its version instead of a tag on GitHub.

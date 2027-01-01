@@ -13,16 +13,31 @@ const USAGE = `vard-ui: write a vard-ui/1 interface in TypeScript
 
   vard-ui types <vard.json> --out <service.ts> [--client <name>] [--check]
       Writes the names of the service, for the editor: interfaceFor<Service>(service).
-  vard-ui build <interface.vard-ui.ts> --service <vard.json> --out <vard-ui.json> [--check]
+  vard-ui build <interface.vard-ui.ts> --service <vard.json> --out <vard-ui.json> [--check] [--json]
       Compiles the interface, checks it against the service, and writes the document.
-  vard-ui check <vard-ui.json> --service <vard.json>
+      It does not check the types of the TypeScript file. The editor and tsc do.
+  vard-ui check <vard-ui.json> --service <vard.json> [--json]
       Checks a document against the service.
 
-  --check   Writes nothing, and fails if the file is not up to date.
-  --json    Prints the result as JSON: { valid, errors, warnings }.
+  --service <file>  The vard/1 document of the service.
+  --out <file>      The file to write.
+  --client <name>   Only the views and commands that this client may use. Without it: all.
+  --check           Writes nothing, and fails if the file is not up to date.
+  --json            Prints the result on stdout as JSON: { valid, errors, warnings }.
+  -h, --help        Prints this text.
+
+What is wrong is printed as a code, a path and a message. The path leads into the document:
+/screens/<screen>/components/<id of the component>/<key>/<index>.
 
 Exit codes: 0 = fine, 1 = not valid or not up to date, 2 = wrong use or a file that cannot be read.
 `;
+
+// The options each command takes. Another one is wrong use, and not something to pass by.
+const OPTIONS: Record<string, string[]> = {
+  types: ["out", "client", "check"],
+  build: ["service", "out", "check", "json"],
+  check: ["service", "json"],
+};
 
 class Usage extends Error {}
 
@@ -71,6 +86,13 @@ async function main(argv: string[]): Promise<number> {
   }
   const [action, file] = positionals;
   if (!file || positionals.length !== 2) throw new Usage(USAGE);
+  if (!Object.hasOwn(OPTIONS, action!)) throw new Usage(USAGE);
+  for (const option of Object.keys(values)) {
+    if (!OPTIONS[action!]!.includes(option)) {
+      const takes = OPTIONS[action!]!.map((name) => `--${name}`).join(", ");
+      throw new Usage(`${action} does not take --${option}. It takes: ${takes}.`);
+    }
+  }
 
   if (action === "types") {
     if (!values.out) throw new Usage("types needs --out.");
@@ -78,6 +100,9 @@ async function main(argv: string[]): Promise<number> {
     const checked = validateService(service);
     if (!checked.valid) {
       for (const e of checked.errors) print(e);
+      console.error(
+        `\n${checked.errors.length} error(s). ${file} is not a valid vard/1 document. Nothing was written.`,
+      );
       return 1;
     }
     if (values.client !== undefined && !Object.hasOwn(service.clients, values.client)) {
@@ -91,7 +116,6 @@ async function main(argv: string[]): Promise<number> {
     );
   }
 
-  if (action !== "build" && action !== "check") throw new Usage(USAGE);
   if (!values.service) throw new Usage(`${action} needs --service.`);
   if (action === "build" && !values.out) throw new Usage("build needs --out.");
   const service = readJson(values.service);

@@ -2,6 +2,56 @@
 
 vard-ui-spec and vard-ui-format always have the same version.
 
+## 0.2.0 (2027-01-01)
+
+For vard-ui/1 as it is in vard-ui-format after 0.1.0: filters with more than a name, rows of a relation to many in a detail, and a form that asks first. The language got no new function. Two types are new, `Filter` and `Rows`.
+
+**Run `vard-ui types` again.** `service.ts` has a new key for every view, and the one from 0.1.0 is not accepted: the editor says that `relations` is missing.
+
+### The language
+
+- **A filter can be more than a name.** An item of `filters` is the name of a param, as before, or an object with `param`, and an optional `label`, `initial` and `options`. It is written as a form field is, with `ui.options` for the rows to choose from. `param` is checked against the params of the view.
+- A param the view needs can be a filter, when the filter has `initial`.
+- **`rows` of a detail** shows the rows that the view brings along through an include of a relation to many rows: `relation`, `columns`, and an optional `title` and `empty`. `relation` is checked against the relations of the view, and `columns` against the fields of their rows. The columns are written as those of a list: a name, or a name with a label.
+- **`confirm` of a form**, as an action has.
+- `ServiceNames` has `relations` for each view, and `ui.options` is for a form field or a filter.
+
+### The command
+
+- **`vard-ui types` writes the relations of each view**: for each include of a relation to many rows, its name and the fields of one of its rows. A view without one has `relations: {}`.
+- **A command only takes its own options.** `vard-ui check` with `--out`, and `vard-ui types` with `--json`, is wrong use with the exit code 2. Before, the option was passed by.
+- `--help` explains every option, says which command takes which, how to read the path of an error, and that `vard-ui build` does not check types.
+- `vard-ui types` says how many errors the service has, and that nothing was written.
+
+### `compile`
+
+- Something that is not a component where one must be, such as `undefined`, a string or what `ui.options` gave, is refused with the screen and the place: `In the screen "order", an item of children of the group is not a component, but nothing.` Before, it stopped with an error of JavaScript, or became a component without a meaning. `vard-ui build` reports it as `NOT_COMPILED`.
+- `columns`, `fields`, `sort` or `rows` that is left out, or is not a list, is passed on as it is, so that the validator says what is wrong. Before, `ui.list("x", {})` stopped with an error of JavaScript when the editor was not there to mark it.
+
+- `rowActions` written as `row_actions`, the name it has in the document, follows along. Before, it was lost without a word.
+
+### The package
+
+- The whole of `examples/tasks`, and `test/fixtures`, are in the package, so that the links of the guide lead somewhere where it is installed.
+
+### The documentation
+
+- The guide has filters, `rows` and `confirm`, each key of a list, and more mistakes with their answers. It no longer says that a filter has no label, that a needed param cannot be a filter, that rows of a relation cannot be shown, or that a form cannot empty a stored value.
+- The guide says what is sent when a field is emptied, and that a field starts with the default of its input, as chapter 3 of vard-ui/1 now does.
+- `README.md` has every option of the command, and `docs/decisions.md` says why a filter is written as a field, and why `rows` is typed from `service.ts`.
+- The example has a filter with a label and a first value, and a form that asks first. `test/fixtures/orders.vard.ts` is a service where a view brings rows along, for the tests and for the guide.
+
+### Open questions
+
+1. **Ids of groups.** A group without an `id` is `group`, `group_2` and so on, so its id changes when another is put before it.
+2. **Values checked in the editor.** `field("titel")` is found by the validator, not by the editor, since a value does not know where it is used. So is `field(...)` as the `initial` of a filter, which has no row.
+3. **Names of screens** in `open`, `after` and `link` are checked by the validator, not by the editor.
+4. **Types in `service.ts`.** It has names only, so the type of a param and whether an input is needed are read from `vard.json`. The type of the `value` of `options` is not checked against the input or the param in the editor either.
+5. **`vard-ui diff`**: what a change to an interface means, as `vard diff` does for a service.
+6. **The example has no rows.** Its service has no view with an include of a relation to many rows, so `rows`, and a filter with `options` that is not for a needed param, are only in `test/fixtures/orders.vard.ts`. The example service could get one, or there could be a second example.
+7. **A `service.ts` that is out of date** gives a long type error at `interfaceFor<Service>`. The file has no mark of the version that wrote it.
+8. **`vard-ui build` does not check types.** Someone without an editor, such as an AI, only meets the validator. Its answers are as good, but come one build later.
+
 ## 0.1.0 (2027-01-01)
 
 The first version.

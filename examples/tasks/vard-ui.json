@@ -121,7 +121,16 @@
             }
           },
           "filters": [
-            "status"
+            {
+              "param": "status",
+              "label": {
+                "en": "Show",
+                "nb": "Vis"
+              },
+              "initial": {
+                "value": "todo"
+              }
+            }
           ],
           "density": "compact",
           "open": {
@@ -449,6 +458,10 @@
             "task_id": {
               "param": "task_id"
             }
+          },
+          "confirm": {
+            "en": "Save the file? It takes the place of the one that is there.",
+            "nb": "Lagre filen? Den erstatter den som ligger der."
           }
         }
       }

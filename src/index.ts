@@ -21,7 +21,16 @@ export const fixed = (value: unknown): Value => ({ value });
 /** The names of one service. `vard-ui types` writes this type for a vard/1 document. */
 export interface ServiceNames {
   clients: string;
-  views: Record<string, { params: string; fields: string; sort: string }>;
+  views: Record<
+    string,
+    {
+      params: string;
+      fields: string;
+      sort: string;
+      /** For each include of a relation to many rows, by name: the fields of one of its rows. */
+      relations: Record<string, string>;
+    }
+  >;
   commands: Record<string, { input: string; output: string }>;
   enums: Record<string, string>;
 }
@@ -40,14 +49,45 @@ type Values<Name extends string> = { [N in Name]?: Value };
 /** A field, or a field with its label. */
 export type Shown<Field extends string = string> = Field | { field: Field; label?: Text };
 
+/** A param of the view that the user may set, with more than its name. It is written as a form field is. */
+export interface Filter<Param extends string = string> {
+  param: Param;
+  /** Without it, the label is made from the name. */
+  label?: Text;
+  /** The value the filter starts with: `param(...)` or `fixed(...)`. There is no row to read. */
+  initial?: Value;
+  /** Rows to choose from, instead of typing a value. */
+  options?: Options;
+}
+
+/**
+ * A table of the rows that the view of a detail brings along, through an include of a relation
+ * to many rows. `Relations` has the fields of one row of each relation, by the name of the relation.
+ */
+export type Rows<Relations extends Record<string, string> = Record<string, string>> = {
+  [Name in keyof Relations & string]: {
+    /** An include of the view that is a relation to many rows. */
+    relation: Name;
+    /** A text above the rows. */
+    title?: Text;
+    /** The fields of the related rows to show, in order. */
+    columns: Shown<Relations[Name]>[];
+    /** The text when there are no rows. */
+    empty?: Text;
+  };
+}[keyof Relations & string];
+
 export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
   id?: string;
   /** The fields to show, in order. */
   columns: Shown<S["views"][V]["fields"]>[];
   /** Values for params of the view. Every param the view needs must have one. */
   params?: Values<S["views"][V]["params"]>;
-  /** Params of the view that the user may set. */
-  filters?: S["views"][V]["params"][];
+  /**
+   * Params of the view that the user may set: a name, or a name with `label`, `initial` and
+   * `options`. A param the view needs can be a filter when it has `initial`.
+   */
+  filters?: (S["views"][V]["params"] | Filter<S["views"][V]["params"]>)[];
   /** The order to ask for. A name alone is ascending. */
   sort?: (S["views"][V]["sort"] | { field: S["views"][V]["sort"]; dir: "asc" | "desc" })[];
   layout?: "table" | "cards";
@@ -66,13 +106,18 @@ export interface DetailInput<S extends ServiceNames, V extends ViewName<S>> {
   fields: Shown<S["views"][V]["fields"]>[];
   /** Values for params of the view. Every param the view needs must have one. */
   params?: Values<S["views"][V]["params"]>;
+  /**
+   * Tables of the rows that the view brings along with the row. They are only shown: a table with
+   * pages, filters or actions is a `list` with a view of its own.
+   */
+  rows?: Rows<S["views"][V]["relations"]>[];
   /** Forms, actions and links shown with the row. They can read the row with `field`. */
   actions?: Node[];
   /** The text when there is no row. */
   missing?: Text;
 }
 
-/** Rows of a view to choose from, in a form field. Made by `ui.options`. */
+/** Rows of a view to choose from, in a form field or a filter. Made by `ui.options`. */
 export interface Options {
   view: string;
   params?: Record<string, Value | undefined>;
@@ -100,6 +145,8 @@ export interface FormInput<S extends ServiceNames, C extends CommandName<S>> {
   values?: Values<S["commands"][C]["input"]>;
   /** The text of the button. */
   submit?: Text;
+  /** A text the user must agree to before the command runs. */
+  confirm?: Text;
   emphasis?: Emphasis;
   /** What follows when the command went well. Default: "stay". */
   after?: After;
@@ -165,11 +212,11 @@ export interface Builders<S extends ServiceNames> {
   form<C extends CommandName<S>>(command: C, input: FormInput<S, C>): Node;
   /** A command as one button. */
   action<C extends CommandName<S>>(command: C, input: ActionInput<S, C>): Node;
-  /** Rows of a view to choose from, for `options` of a form field. */
+  /** Rows of a view to choose from, for `options` of a form field or a filter. */
   options<V extends ViewName<S>>(
     view: V,
     input: {
-      /** The field that is sent. It must have the type of the input. */
+      /** The field that is sent. It must have the type of the input, or of the param of a filter. */
       value: S["views"][V]["fields"];
       /** The field that is shown. */
       label: S["views"][V]["fields"];
@@ -178,8 +225,12 @@ export interface Builders<S extends ServiceNames> {
   ): Options;
 }
 
+// The editor stops a list that is missing or is something else. Without the editor it is passed
+// on as it is, so that the validator says what is wrong with it.
+const each = <Item, Out>(list: readonly Item[], write: (item: Item) => Out): Out[] =>
+  Array.isArray(list) ? list.map(write) : (list as never);
 const shown = (list: readonly Shown[]) =>
-  list.map((item) => (typeof item === "string" ? { field: item } : item));
+  each(list, (item) => (typeof item === "string" ? { field: item } : item));
 
 /**
  * The functions for writing an interface for one service. Give the type and the value that
@@ -196,15 +247,28 @@ export function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
       view,
       ...rest,
       columns: shown(columns),
-      sort: sort?.map((s) => (typeof s === "string" ? { field: s, dir: "asc" } : s)),
-      row_actions: rowActions,
+      sort: sort && each(sort, (s) => (typeof s === "string" ? { field: s, dir: "asc" } : s)),
+      // The name of the document follows along when it was written instead, and is not lost.
+      ...(rowActions === undefined ? {} : { row_actions: rowActions }),
     }),
-    detail: (view, input) => ({ type: "detail", view, ...input, fields: shown(input.fields) }),
+    detail: (view, input) => ({
+      type: "detail",
+      view,
+      ...input,
+      fields: shown(input.fields),
+      rows:
+        input.rows &&
+        each(input.rows, (rows) =>
+          typeof rows === "object" && rows !== null
+            ? { ...rows, columns: shown(rows.columns) }
+            : rows,
+        ),
+    }),
     form: (command, input) => ({
       type: "form",
       command,
       ...input,
-      fields: input.fields.map((f) => (typeof f === "string" ? { input: f } : f)),
+      fields: each(input.fields, (f) => (typeof f === "string" ? { input: f } : f)),
     }),
     action: (command, input) => ({ type: "action", command, ...input }),
     options: (view, input) => ({ view, ...input }),
@@ -235,6 +299,8 @@ export const link = (label: Text, to: Go, options: { id?: string; icon?: Icon } 
 export const screen = (name: string, input: ScreenInput): Screen => ({ name, ...input });
 
 const CHILDREN = ["children", "row_actions", "actions"];
+// What the keys of CHILDREN are called where they are written.
+const WRITTEN: Record<string, string> = { row_actions: "rowActions" };
 
 /** `task.setStatus` and `form` give `task_set_status_form`. */
 function idOf(node: Node): string {
@@ -257,15 +323,32 @@ export function compile(input: Interface): InterfaceDocument {
     const components: Record<string, unknown> = {};
     // The ids that are chosen are taken first, so that a made one never takes a chosen one.
     const chosen = new Set<string>();
-    const collect = (node: Node): void => {
+    const collect = (node: Node, where = "show"): void => {
+      if (typeof node !== "object" || node === null || typeof node.type !== "string") {
+        const found = Array.isArray(node)
+          ? "a list"
+          : typeof node === "object" && node !== null
+            ? "an object without a type"
+            : String(node === undefined ? "nothing" : typeof node);
+        throw new Error(
+          `In the screen "${s.name}", ${where} is not a component, but ${found}. ` +
+            "A component is made by ui.list, ui.detail, ui.form, ui.action, group, text or link.",
+        );
+      }
       if (node.id !== undefined) {
         if (chosen.has(node.id)) {
           throw new Error(`The screen "${s.name}" has two components with the id "${node.id}".`);
         }
         chosen.add(node.id);
       }
-      for (const key of CHILDREN)
-        for (const child of (node[key] as Node[] | undefined) ?? []) collect(child);
+      for (const key of CHILDREN) {
+        if (node[key] === undefined) continue;
+        const inside = `${WRITTEN[key] ?? key} of the ${node.type}`;
+        if (!Array.isArray(node[key])) {
+          throw new Error(`In the screen "${s.name}", ${inside} must be a list of components.`);
+        }
+        for (const child of node[key] as Node[]) collect(child, `an item of ${inside}`);
+      }
     };
     collect(s.show);
     const add = (node: Node): string => {

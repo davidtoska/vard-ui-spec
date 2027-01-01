@@ -41,7 +41,8 @@ export default ui.define({
         ),
         ui.list("task.list", {
           params: { project_id: param("project_id") },
-          filters: ["status"],
+          // The list starts with what is left to do. The user may choose another status, or none.
+          filters: [{ param: "status", label: { en: "Show", nb: "Vis" }, initial: fixed("todo") }],
           columns: [
             "title",
             "status",
@@ -144,6 +145,10 @@ export default ui.define({
               ui.form("task.attach", {
                 fields: ["attachment"],
                 values: { task_id: param("task_id") },
+                confirm: {
+                  en: "Save the file? It takes the place of the one that is there.",
+                  nb: "Lagre filen? Den erstatter den som ligger der.",
+                },
               }),
             ],
             { title: { en: "File", nb: "Fil" } },

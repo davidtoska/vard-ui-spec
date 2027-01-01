@@ -11,6 +11,8 @@ import {
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { compile as compileService } from "vard-spec";
+import ordersSpec from "./fixtures/orders.vard.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // Inside the package, so that the interface can import it by its own name.
@@ -47,7 +49,13 @@ test("types writes the names of the service, and --check says when they are out 
   const unknown = run("types", "vard.json", "--client", "mobile", "--out", "names.ts");
   assert.equal(unknown.code, 2);
   assert.match(unknown.err, /no client "mobile". It has: web, assistant\./);
-  assert.equal(run("types", "vard-ui.json", "--out", "x.ts").code, 1);
+  const other = run("types", "vard-ui.json", "--out", "x.ts");
+  assert.equal(other.code, 1);
+  assert.match(other.err, /^UNSUPPORTED_FORMAT \/format\n/);
+  assert.match(
+    other.err,
+    /\n1 error\(s\)\. vard-ui\.json is not a valid vard\/1 document\. Nothing was written\.\n$/,
+  );
   assert.equal(existsSync(join(dir, "x.ts")), false);
 });
 
@@ -149,14 +157,219 @@ test("wrong use gives 2, and says how", () => {
     ["build", "nothing.ts", "--service", "vard.json", "--out", "x.json"],
     ["build", "service.ts", "--service", "vard.json", "--out", "x.json"],
     ["check", "vard-ui.json", "--service", "vard.json", "--fast"],
+    ["check", "vard-ui.json", "vard.json"],
+    ["types", "vard.json", "--out", "x.ts", "--json"],
+    ["check", "vard-ui.json", "--service", "vard.json", "--check"],
   ]) {
     const result = run(...args);
     assert.equal(result.code, 2, args.join(" "));
     assert.ok(result.err.length > 0);
   }
+});
+
+test("--help names every command and every option, and a command only takes its own", () => {
   const help = run("--help");
-  assert.equal(help.code, 0);
-  for (const word of ["types", "build", "check", "--check", "--json", "--client", "Exit codes"]) {
-    assert.ok(help.out.includes(word), word);
+  assert.deepEqual([help.code, help.err], [0, ""]);
+  assert.deepEqual(run("-h"), help);
+  assert.ok(help.out.includes("Exit codes: 0 = fine, 1 = not valid or not up to date, 2 = wrong"));
+  const options = ["--service", "--out", "--client", "--check", "--json"];
+  // Each option is explained on a line of its own.
+  for (const option of [...options, "-h, --help"]) {
+    assert.match(help.out, new RegExp(`^  ${option}( <[a-z]+>)? +[A-Z]`, "m"), option);
   }
+  const value: Record<string, string[]> = {
+    "--service": ["vard.json"],
+    "--out": ["help.out"],
+    "--client": ["web"],
+  };
+  const files = { types: "vard.json", build: "interface.vard-ui.ts", check: "vard-ui.json" };
+  for (const [action, file] of Object.entries(files)) {
+    const line = help.out.split("\n").find((l) => l.startsWith(`  vard-ui ${action} <`));
+    assert.ok(line, action);
+    const takes = options.filter((option) => line.includes(option));
+    // What the line says is needed is enough, and each thing in brackets can be added.
+    const needed = takes.filter((option) => !line.includes(`[${option}`));
+    const base = [action, file, ...needed.flatMap((option) => [option, ...(value[option] ?? [])])];
+    assert.equal(run(...base).code, 0, base.join(" "));
+    for (const option of options) {
+      const args = takes.includes(option)
+        ? [...base, ...(needed.includes(option) ? [] : [option, ...(value[option] ?? [])])]
+        : [...base, option, ...(value[option] ?? [])];
+      // The file is written again first, so that --check has something up to date to compare.
+      if (option === "--check") run(...base);
+      const result = run(...args);
+      if (takes.includes(option)) assert.equal(result.code, 0, args.join(" "));
+      else {
+        const list = takes.join(", ");
+        assert.deepEqual(
+          [result.code, result.err],
+          [2, `${action} does not take ${option}. It takes: ${list}.\n`],
+          args.join(" "),
+        );
+      }
+    }
+  }
+});
+
+// A service with a relation to many rows, and an interface for it with everything of 0.2.0.
+const ORDERS = `
+import { field, fixed, group, interfaceFor, param, screen } from "vard-ui-spec";
+import { type Service, service } from "./orders.ts";
+
+const ui = interfaceFor<Service>(service);
+
+export default ui.define({
+  interface: { id: "orders_web", name: "Orders", version: "1.0.0" },
+  client: "web",
+  navigation: [{ screen: "orders", label: "Orders" }],
+  screens: [
+    screen("orders", {
+      title: "Orders",
+      show: ui.list("order.list", {
+        filters: [
+          {
+            param: "customer_id",
+            label: "Customer",
+            options: ui.options("customer.list", { value: "id", label: "name" }),
+          },
+          { param: "since", initial: fixed("2027-01-01T00:00:00Z") },
+        ],
+        columns: ["number", "customer.name"],
+        open: { screen: "order", params: { order_id: field("id") } },
+      }),
+    }),
+    screen("order", {
+      title: "Order",
+      params: { order_id: "uuid" },
+      show: group([
+        ui.detail("order.get", {
+          params: { order_id: param("order_id") },
+          fields: ["number", "customer.name"],
+          rows: [{ relation: "lines", title: "Lines", columns: ["quantity", "product.name"] }],
+        }),
+        ui.form("order.remove", {
+          fields: [
+            {
+              input: "order_id",
+              initial: param("order_id"),
+              options: ui.options("order.list", { value: "id", label: "number" }),
+            },
+          ],
+          confirm: "Remove the order?",
+          after: "back",
+        }),
+      ]),
+    }),
+  ],
+});
+`;
+
+test("filters, rows and confirm are built, and what is wrong in them is told where it is written", () => {
+  writeFileSync(join(dir, "orders.json"), JSON.stringify(compileService(ordersSpec)));
+  assert.equal(run("types", "orders.json", "--client", "web", "--out", "orders.ts").code, 0);
+  assert.ok(read("orders.ts").includes('relations: { "lines": "quantity" | "product.name" } };'));
+  const built = (source: string, ...more: string[]) => {
+    writeFileSync(join(dir, "orders.vard-ui.ts"), source);
+    rmSync(join(dir, "orders-ui.json"), { force: true });
+    const args = ["orders.vard-ui.ts", "--service", "orders.json", "--out", "orders-ui.json"];
+    return run("build", ...args, ...more);
+  };
+  assert.deepEqual(built(ORDERS), { code: 0, out: "", err: "Wrote orders-ui.json\n" });
+  const doc = JSON.parse(read("orders-ui.json"));
+  assert.deepEqual(doc.screens.orders.components.order_list_list.filters, [
+    {
+      param: "customer_id",
+      label: "Customer",
+      options: { view: "customer.list", value: "id", label: "name" },
+    },
+    { param: "since", initial: { value: "2027-01-01T00:00:00Z" } },
+  ]);
+  assert.deepEqual(doc.screens.order.components.order_get_detail.rows, [
+    {
+      relation: "lines",
+      title: "Lines",
+      columns: [{ field: "quantity" }, { field: "product.name" }],
+    },
+  ]);
+  assert.equal(doc.screens.order.components.order_remove_form.confirm, "Remove the order?");
+  assert.deepEqual(run("check", "orders-ui.json", "--service", "orders.json"), {
+    code: 0,
+    out: "",
+    err: "",
+  });
+
+  // Each mistake, and the whole of what the writer is told.
+  const order = "/screens/order/components/order_get_detail";
+  const mistakes: [string, string, string][] = [
+    [
+      'relation: "lines", title',
+      'relation: "line", title',
+      `UNKNOWN_RELATION ${order}/rows/0/relation\n  The view has no include of a relation to many rows named "line". It has: lines. Did you mean "lines"?\n`,
+    ],
+    [
+      'columns: ["quantity", "product.name"] }',
+      'columns: ["quantity"] }, { relation: "lines", columns: ["product.name"] }',
+      `RELATION_TWICE ${order}/rows/1/relation\n  "lines" is already shown in rows of this detail. A relation is named once.\n`,
+    ],
+    [
+      'fields: ["number", "customer.name"],',
+      'fields: ["number", "lines.quantity"],',
+      `UNKNOWN_FIELD ${order}/fields/1/field\n  "lines.quantity" is not a field of the row: "lines" is a relation to many rows. A detail shows them with rows.\n`,
+    ],
+  ];
+  for (const [from, to, told] of mistakes) {
+    assert.ok(ORDERS.includes(from), from);
+    const result = built(ORDERS.replace(from, to));
+    assert.deepEqual(
+      [result.code, result.err],
+      [1, `${told}\n1 error(s). Nothing was written.\n`],
+      to,
+    );
+    assert.equal(existsSync(join(dir, "orders-ui.json")), false);
+  }
+
+  // A view with a param it needs, as a list: the filter must start with a value.
+  const needed = ORDERS.replace('ui.detail("order.get", {', 'ui.list("order.get", {')
+    .replace(
+      'fields: ["number", "customer.name"],\n          rows',
+      'columns: ["number"],\n          rows',
+    )
+    .replace(/ {10}rows: .*\n/, "");
+  const withColumns = (filter: string) => {
+    const from = 'params: { order_id: param("order_id") },';
+    return built(needed.replace(from, `filters: [${filter}],`), "--json");
+  };
+  const empty = JSON.parse(withColumns('"order_id"').out);
+  assert.deepEqual(empty.errors, [
+    {
+      severity: "error",
+      code: "MISSING_PARAM",
+      path: "/screens/order/components/order_get_list/filters/0",
+      message:
+        'The view needs "order_id", and a filter can be left empty. Give it a value in params, or give the filter initial.',
+    },
+  ]);
+  // With a first value it is valid, and the warning says what the user would have to do.
+  const started = withColumns('{ param: "order_id", initial: param("order_id") }');
+  assert.equal(started.code, 0);
+  assert.deepEqual(JSON.parse(started.out), {
+    valid: true,
+    errors: [],
+    warnings: [
+      {
+        severity: "warning",
+        code: "NO_OPTIONS",
+        path: "/screens/order/components/order_get_list/filters/0/param",
+        message: 'The user has to type the UUID of "order_id". Give the filter options.',
+      },
+    ],
+  });
+
+  // What is not a component cannot be written as a document.
+  const broken = built(ORDERS.replace("ui.form(", "ui.options(").replace("group([", "group([\n"));
+  assert.equal(broken.code, 1);
+  assert.match(
+    broken.err,
+    /^In the screen "order", an item of children of the group is not a component, but an object without a type\. /,
+  );
 });

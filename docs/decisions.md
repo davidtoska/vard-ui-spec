@@ -10,9 +10,15 @@ Short reasons for choices that are easy to question, so that they are not made a
 - **Screens are written as trees, and stored as a flat list.** A tree is what a person thinks in. A flat list with ids is what a tool can point into, and what an error can name: `/screens/project/components/task_list_list`.
 - **Ids are made from what a component is**, such as `task_list_list` for the list of `task.list`, and not from where it is. Moving a component then leaves its id alone. A group has nothing to be named from, and should be given an `id` when the document is compared over time.
 - **Nothing is written twice.** Types, limits, enum values and required inputs are in the service. A label that is left out is made from the name.
+- **A filter is written as a form field is.** A name alone, or an object with the name and `label`, `initial` and `options`, with `ui.options` for both. A writer who knows fields can guess filters, and the language got no new word for them. The name is `param` where a field has `input`, since that is what each of them is in the service. A filter has no `help`, because the format has none.
+- **`initial` of a filter takes every value in the editor**, also `field(...)`, which it cannot use. A value does not know where it is used, here as everywhere else, and narrower types for `param` and `fixed` would be a second way to say the same. The validator answers with `ROW_NEEDED`.
+- **`rows` is typed from `service.ts`.** The file has, for each view, the relations to many rows it brings along, and the fields of one of their rows. The editor can then suggest `"lines"` and `"product.name"`, and a view without such an include cannot be given `rows` at all. They are names, as everything else in the file: it still says nothing about types, and nothing about access. A relation to one row is not there, since its fields are fields of the row.
+- **Every view has `relations` in `service.ts`, also when it is `{}`.** One form for every view is easier to read, and to write types against, than a key that is sometimes there. A `service.ts` from 0.1.0 is therefore not accepted, and is written again.
+- **`rows` is an object in a list, and not a component.** The rows have no view, no actions and no id, and nothing can point at them. A table that needs any of that is a `list`.
 - **Four places a value can come from:** `param`, `field`, `output` and `fixed`. There are no expressions, so a document can be read without running anything.
 - **`after`, and not `then`.** An object with a key named `then` looks like a promise to JavaScript, and to the tools that check it.
-- **Unknown keys follow along.** `compile` passes them on, so that the validator of the format rejects a misspelled `colums` instead of a screen quietly missing its columns.
+- **Unknown keys follow along.** `compile` passes them on, so that the validator of the format rejects a misspelled `colums` instead of a screen quietly missing its columns. A list that is left out follows along in the same way, and the validator says that it is missing.
+- **`compile` refuses only what a document cannot hold:** two screens with one name, two components with one id, and something that is not a component where one must be. Everything else is for the validator, so that there is one place that decides what is right.
 - **No key for mobile or desktop.** A mobile app is another client of the service, with a document of its own. How a screen fits a narrow window is for the renderer.
 - **No code, markup or CSS.** Choices about the look are few and have names. A document then shows the same in every renderer, and cannot carry a script.
 
@@ -20,4 +26,6 @@ Short reasons for choices that are easy to question, so that they are not made a
 
 - **No rendering here.** A renderer only needs the document, and should work the same however the document was written.
 - **Two dependencies:** vard-ui-format, and vard-format which it builds on.
+- **A command only takes its own options.** `vard-ui check` with `--out` is wrong use, and not an option that is passed by in silence. Someone who gave it expected it to do something.
+- **`vard-ui build` does not check types.** It runs the file as Node.js does, which leaves the types out. The validator checks every name against the service anyway, so the build is right without them, and the package needs no compiler where it is used.
 - **Every example in the documentation is compiled by the tests**, and the example interface must give exactly the document that is stored beside it.

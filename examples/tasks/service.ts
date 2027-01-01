@@ -4,10 +4,10 @@ export const service = { id: "tasks", version: "1.0.0" } as const;
 export type Service = {
   clients: "web";
   views: {
-    "project.list": { params: never; fields: "id" | "name" | "private"; sort: "name" };
-    "user.list": { params: never; fields: "id" | "name"; sort: "name" };
-    "task.list": { params: "project_id" | "status"; fields: "id" | "version" | "title" | "status" | "due_on" | "cost" | "assignee_id" | "assignee.name" | "label.label" | "label.color"; sort: "due_on" | "title" };
-    "task.get": { params: "task_id"; fields: "id" | "version" | "title" | "status" | "due_on" | "cost" | "assignee_id" | "project_id" | "label_id" | "attachment" | "assignee.name" | "project.name"; sort: never };
+    "project.list": { params: never; fields: "id" | "name" | "private"; sort: "name"; relations: {} };
+    "user.list": { params: never; fields: "id" | "name"; sort: "name"; relations: {} };
+    "task.list": { params: "project_id" | "status"; fields: "id" | "version" | "title" | "status" | "due_on" | "cost" | "assignee_id" | "assignee.name" | "label.label" | "label.color"; sort: "due_on" | "title"; relations: {} };
+    "task.get": { params: "task_id"; fields: "id" | "version" | "title" | "status" | "due_on" | "cost" | "assignee_id" | "project_id" | "label_id" | "attachment" | "assignee.name" | "project.name"; sort: never; relations: {} };
   };
   commands: {
     "task.create": { input: "project_id" | "title" | "due_on" | "assignee_id" | "label_id"; output: "task_id" };

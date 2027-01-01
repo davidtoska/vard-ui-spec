@@ -8,8 +8,8 @@
 |---|---|
 | **The same interface gives the same document**, also its ids | `examples/tasks/vard-ui.json`, and `test/compile.test.ts` |
 | Everything exported from `vard-ui-spec` | `api.txt` |
-| The file that `vard-ui types` writes | `examples/tasks/service.ts` |
-| The `vard-ui` commands, their options and exit codes | `test/cli.test.ts` |
+| The file that `vard-ui types` writes | `examples/tasks/service.ts`, and `test/types.test.ts` for the relations of a view |
+| The `vard-ui` commands, their options and exit codes, and which options each command takes | `test/cli.test.ts` |
 | The JSON from `--json`, except the messages | `test/cli.test.ts` |
 
 You cannot rely on the wording of messages, or on files inside `dist`.

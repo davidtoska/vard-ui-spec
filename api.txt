@@ -12,6 +12,7 @@ export interface ServiceNames {
         params: string;
         fields: string;
         sort: string;
+        relations: Record<string, string>;
     }>;
     commands: Record<string, {
         input: string;
@@ -33,11 +34,25 @@ export type Shown<Field extends string = string> = Field | {
     field: Field;
     label?: Text;
 };
+export interface Filter<Param extends string = string> {
+    param: Param;
+    label?: Text;
+    initial?: Value;
+    options?: Options;
+}
+export type Rows<Relations extends Record<string, string> = Record<string, string>> = {
+    [Name in keyof Relations & string]: {
+        relation: Name;
+        title?: Text;
+        columns: Shown<Relations[Name]>[];
+        empty?: Text;
+    };
+}[keyof Relations & string];
 export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
     id?: string;
     columns: Shown<S["views"][V]["fields"]>[];
     params?: Values<S["views"][V]["params"]>;
-    filters?: S["views"][V]["params"][];
+    filters?: (S["views"][V]["params"] | Filter<S["views"][V]["params"]>)[];
     sort?: (S["views"][V]["sort"] | {
         field: S["views"][V]["sort"];
         dir: "asc" | "desc";
@@ -52,6 +67,7 @@ export interface DetailInput<S extends ServiceNames, V extends ViewName<S>> {
     id?: string;
     fields: Shown<S["views"][V]["fields"]>[];
     params?: Values<S["views"][V]["params"]>;
+    rows?: Rows<S["views"][V]["relations"]>[];
     actions?: Node[];
     missing?: Text;
 }
@@ -74,6 +90,7 @@ export interface FormInput<S extends ServiceNames, C extends CommandName<S>> {
     fields: (S["commands"][C]["input"] | FormField<S["commands"][C]["input"]>)[];
     values?: Values<S["commands"][C]["input"]>;
     submit?: Text;
+    confirm?: Text;
     emphasis?: Emphasis;
     after?: After;
 }

@@ -1,14 +1,14 @@
 // Writes the names of a service as a TypeScript type, for `interfaceFor<Service>(service)`.
 import { commandInput, type VardDocument } from "vard-format";
-import { viewFields } from "vard-ui-format";
+import { viewFields, viewRelations } from "vard-ui-format";
 
 const union = (names: readonly string[]) =>
   names.length ? names.map((name) => JSON.stringify(name)).join(" | ") : "never";
 
 /**
  * The text of a TypeScript file with the names of a valid vard/1 document: its views with their
- * params, fields and sort orders, its commands with their inputs and outputs, and its enums.
- * With `client`, only the views and commands that client may use are in it.
+ * params, fields, sort orders and relations to many rows, its commands with their inputs and
+ * outputs, and its enums. With `client`, only the views and commands that client may use are in it.
  */
 export function serviceTypes(service: VardDocument, options: { client?: string } = {}): string {
   const { client } = options;
@@ -20,10 +20,16 @@ export function serviceTypes(service: VardDocument, options: { client?: string }
 
   const views = Object.entries<any>(service.views)
     .filter(([, def]) => open(def))
-    .map(([name, def]): [string, string] => [
-      name,
-      `{ params: ${union(Object.keys(def.params ?? {}))}; fields: ${union(Object.keys(viewFields(service, name)))}; sort: ${union(def.sort_by ?? [])} }`,
-    ]);
+    .map(([name, def]): [string, string] => {
+      // The rows of each relation to many that the view brings along, with the fields of one row.
+      const relations = Object.entries(viewRelations(service, name)).map(
+        ([relation, fields]) => `${JSON.stringify(relation)}: ${union(Object.keys(fields))}`,
+      );
+      return [
+        name,
+        `{ params: ${union(Object.keys(def.params ?? {}))}; fields: ${union(Object.keys(viewFields(service, name)))}; sort: ${union(def.sort_by ?? [])}; relations: ${relations.length ? `{ ${relations.join("; ")} }` : "{}"} }`,
+      ];
+    });
   const commands = Object.entries<any>(service.commands)
     .filter(([, def]) => open(def))
     .map(([name, def]): [string, string] => [

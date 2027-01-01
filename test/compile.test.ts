@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { validate as validateService } from "vard-format";
+import { compile as compileService } from "vard-spec";
 import { validate } from "vard-ui-format";
 import example from "../examples/tasks/interface.vard-ui.ts";
 import {
@@ -10,10 +12,13 @@ import {
   group,
   interfaceFor,
   link,
+  type Node,
+  output,
   param,
   screen,
   text,
 } from "../src/index.ts";
+import ordersSpec from "./fixtures/orders.vard.ts";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const service = read("../examples/tasks/vard.json");
@@ -23,6 +28,42 @@ const about = { interface: { id: "t", name: "T", version: "1" }, client: "web" }
 const one = (show: ReturnType<typeof text>, params?: Record<string, string>) =>
   compile(ui.define({ ...about, screens: [screen("a", { title: "A", params, show })] }));
 const components = (doc: any, name = "a") => doc.screens[name].components;
+
+// A service where a view brings rows of a relation to many along, and a list has params to filter by.
+const orders = compileService(ordersSpec);
+const shop = interfaceFor(orders.service);
+const customers = shop.options("customer.list", { value: "id", label: "name" });
+/** The screen `order`, opened with `order_id`, in an interface that is valid around it. */
+const order = (show: Node) =>
+  compile(
+    shop.define({
+      ...about,
+      screens: [
+        screen("orders", {
+          title: "Orders",
+          show: shop.list("order.list", {
+            id: "all",
+            columns: ["number"],
+            open: { screen: "order", params: { order_id: field("id") } },
+          }),
+        }),
+        screen("order", { title: "Order", params: { order_id: "uuid" }, show }),
+      ],
+    }),
+  );
+/** What the validator finds in the screen `order`: the code, the path inside the component, and the message. */
+const found = (show: Node) => {
+  const result = validate(order(show), orders);
+  return [...result.errors, ...result.warnings].map((d) => [
+    d.code,
+    d.path.replace(/^\/screens\/order\/components\/[a-z_0-9]+/, ""),
+    d.message,
+  ]);
+};
+const detail = (rows: unknown, fields: string[] = ["number"]) =>
+  shop.detail("order.get", { params: { order_id: param("order_id") }, fields, rows: rows as [] });
+const list = (filters: unknown, params?: Record<string, ReturnType<typeof param>>) =>
+  shop.list("order.list", { columns: ["number"], filters: filters as [], params });
 
 test("the example compiles to its document, which is valid and has no warnings", () => {
   assert.deepEqual(compile(example), stored);
@@ -95,6 +136,11 @@ test("the short forms are written out", () => {
     row_actions: ["task_attach_form"],
   });
   assert.deepEqual(components(doc).task_attach_form.fields, [{ input: "attachment" }]);
+  // `rowActions` written with the name it has in the document is not lost.
+  const named = one(
+    ui.list("project.list", { columns: ["name"], row_actions: [text("Hi")] } as never),
+  );
+  assert.deepEqual(components(named).project_list_list.row_actions, ["text"]);
   // Everything in the screen is right. Only a first screen with params is not.
   assert.deepEqual(
     validate(doc, service).errors.map((e) => e.code),
@@ -159,5 +205,218 @@ test("without the names of the service every name is accepted, and the validator
   assert.deepEqual(
     validate(doc, service).errors.map((e) => e.code),
     ["UNKNOWN_VIEW"],
+  );
+});
+
+test("a filter is passed on as it is written: a name, or an object as a form field is", () => {
+  const since = { param: "since", label: { en: "Since" }, initial: fixed("2027-01-01T00:00:00Z") };
+  const doc = order(list(["since", { param: "customer_id", options: customers }]));
+  assert.deepEqual(components(doc, "order").order_list_list, {
+    type: "list",
+    view: "order.list",
+    filters: ["since", { param: "customer_id", options: customers }],
+    columns: [{ field: "number" }],
+  });
+  assert.equal(orders.service.id, "orders");
+  assert.equal(validateService(orders).valid, true);
+  assert.deepEqual(found(list([since, { param: "customer_id", options: customers }])), []);
+  // A param the view needs can be a filter, when the filter starts with a value.
+  const needed = { param: "order_id", initial: param("order_id"), label: "Order" };
+  const options = shop.options("order.list", { value: "id", label: "number" });
+  assert.deepEqual(
+    found(shop.list("order.get", { columns: ["number"], filters: [{ ...needed, options }] })),
+    [],
+  );
+});
+
+test("a filter that is wrong is found where it is written", () => {
+  assert.deepEqual(found(list(["customer_id"])), [
+    [
+      "NO_OPTIONS",
+      "/filters/0",
+      'The user has to type the UUID of "customer_id". Write the filter as an object with param and options.',
+    ],
+  ]);
+  const codes = (show: Node) => found(show).map(([code, path]) => `${code} ${path}`);
+  assert.deepEqual(codes(list([{ param: "customer_id" }])), ["NO_OPTIONS /filters/0/param"]);
+  assert.deepEqual(codes(list(["since", { param: "since" }])), ["PARAM_TWICE /filters/1/param"]);
+  assert.deepEqual(codes(list(["since"], { since: fixed("2027-01-01T00:00:00Z") })), [
+    "PARAM_TWICE /filters/0",
+  ]);
+  assert.deepEqual(codes(list([{ param: "sinc" }])), ["UNKNOWN_PARAM /filters/0/param"]);
+  assert.deepEqual(codes(list([{ param: "since", initial: field("placed_at") }])), [
+    "ROW_NEEDED /filters/0/initial",
+  ]);
+  assert.deepEqual(codes(list([{ param: "since", initial: output("at") }])), [
+    "OUTPUT_NEEDED /filters/0/initial",
+  ]);
+  assert.deepEqual(codes(list([{ param: "since", initial: param("order_id") }])), [
+    "WRONG_TYPE /filters/0/initial",
+  ]);
+  assert.deepEqual(codes(list([{ param: "since", initial: fixed("yesterday") }])), [
+    "WRONG_VALUE /filters/0/initial",
+  ]);
+  const names = shop.options("customer.list", { value: "name", label: "name" });
+  assert.deepEqual(codes(list([{ param: "customer_id", options: names }])), [
+    "WRONG_TYPE /filters/0/options/value",
+  ]);
+  // A filter has what a form field has, except `help`.
+  assert.deepEqual(codes(list([{ param: "since", help: "Choose a day." }])), [
+    "UNKNOWN_KEY /filters/0/help",
+  ]);
+  // A param the view needs, as a filter that can be left empty.
+  assert.deepEqual(found(shop.list("order.get", { columns: ["number"], filters: ["order_id"] })), [
+    [
+      "MISSING_PARAM",
+      "/filters/0",
+      'The view needs "order_id", and a filter can be left empty. Give it a value in params, or give the filter initial.',
+    ],
+  ]);
+});
+
+test("rows of a detail have their columns written out, and are checked against the relation", () => {
+  const lines = {
+    relation: "lines",
+    title: "Lines",
+    columns: ["quantity", { field: "product.name", label: "Product" }],
+    empty: "No lines yet.",
+  };
+  const doc = order(detail([lines]));
+  assert.deepEqual(components(doc, "order").order_get_detail, {
+    type: "detail",
+    view: "order.get",
+    params: { order_id: { param: "order_id" } },
+    fields: [{ field: "number" }],
+    rows: [
+      {
+        relation: "lines",
+        title: "Lines",
+        columns: [{ field: "quantity" }, { field: "product.name", label: "Product" }],
+        empty: "No lines yet.",
+      },
+    ],
+  });
+  assert.deepEqual(validate(doc, orders), { valid: true, errors: [], warnings: [] });
+
+  assert.deepEqual(found(detail([{ relation: "line", columns: ["quantity"] }])), [
+    [
+      "UNKNOWN_RELATION",
+      "/rows/0/relation",
+      'The view has no include of a relation to many rows named "line". It has: lines. Did you mean "lines"?',
+    ],
+  ]);
+  // A relation to one row is not rows: its fields are fields of the row.
+  assert.deepEqual(found(detail([{ relation: "customer", columns: ["name"] }])), [
+    [
+      "UNKNOWN_RELATION",
+      "/rows/0/relation",
+      '"customer" gives at most one row, and its fields are fields of the row. rows is for an include of a relation to many rows, and the view has these: lines.',
+    ],
+  ]);
+  assert.deepEqual(
+    found(detail([lines, { relation: "lines", columns: ["quantity"] }])).map(([code, path]) => [
+      code,
+      path,
+    ]),
+    [["RELATION_TWICE", "/rows/1/relation"]],
+  );
+  assert.deepEqual(found(detail([{ relation: "lines", columns: ["quantty", "number"] }])), [
+    [
+      "UNKNOWN_FIELD",
+      "/rows/0/columns/0/field",
+      'The relation "lines" does not return "quantty". It has: quantity, product.name. Did you mean "quantity"?',
+    ],
+    [
+      "UNKNOWN_FIELD",
+      "/rows/0/columns/1/field",
+      'The relation "lines" does not return "number". It has: quantity, product.name.',
+    ],
+  ]);
+  // The rows are not fields of the row, and the message says where they go.
+  assert.deepEqual(found(detail(undefined, ["number", "lines.quantity"])), [
+    [
+      "UNKNOWN_FIELD",
+      "/fields/1/field",
+      '"lines.quantity" is not a field of the row: "lines" is a relation to many rows. A detail shows them with rows.',
+    ],
+  ]);
+  // Only a detail has rows.
+  assert.deepEqual(
+    found(shop.list("order.list", { columns: ["number"], rows: [] } as never)).map(
+      ([code, path]) => [code, path],
+    ),
+    [["UNKNOWN_KEY", "/rows"]],
+  );
+});
+
+test("a form can ask first, as an action can", () => {
+  const form = (confirm: unknown) =>
+    shop.form("order.remove", {
+      fields: ["order_id"],
+      submit: "Remove",
+      confirm: confirm as string,
+      after: "back",
+    });
+  const doc = order(form({ en: "Remove the order?" }));
+  assert.deepEqual(components(doc, "order").order_remove_form, {
+    type: "form",
+    command: "order.remove",
+    fields: [{ input: "order_id" }],
+    submit: "Remove",
+    confirm: { en: "Remove the order?" },
+    after: "back",
+  });
+  assert.deepEqual(
+    found(form("Remove the order?")).map(([code]) => code),
+    ["NO_OPTIONS"],
+  );
+  assert.deepEqual(
+    found(form(true)).map(([code, path]) => `${code} ${path}`),
+    ["SCHEMA /confirm"],
+  );
+});
+
+test("what is not a component is refused, and says where it is", () => {
+  const made =
+    "A component is made by ui.list, ui.detail, ui.form, ui.action, group, text or link.";
+  const refused = (show: unknown, message: string) =>
+    assert.throws(() => one(show as Node), { message: `In the screen "a", ${message}` });
+  refused(undefined, `show is not a component, but nothing. ${made}`);
+  refused([text("One")], `show is not a component, but a list. ${made}`);
+  refused(
+    group([text("One"), undefined as unknown as Node]),
+    `an item of children of the group is not a component, but nothing. ${made}`,
+  );
+  refused(
+    ui.list("task.list", { columns: ["title"], rowActions: [customers as unknown as Node] }),
+    `an item of rowActions of the list is not a component, but an object without a type. ${made}`,
+  );
+  refused(
+    ui.detail("task.get", { fields: ["title"], actions: ["task.delete" as unknown as Node] }),
+    `an item of actions of the detail is not a component, but string. ${made}`,
+  );
+  refused(
+    group(text("One") as unknown as Node[]),
+    "children of the group must be a list of components.",
+  );
+});
+
+test("a list that is left out is passed on, so that the validator says what is missing", () => {
+  const missing = (show: Node) =>
+    validate(one(show), service).errors.map((e) => `${e.code} ${e.path}: ${e.message}`);
+  assert.deepEqual(missing(ui.list("project.list", {} as { columns: [] })), [
+    'SCHEMA /screens/a/components/project_list_list: "columns" is missing.',
+  ]);
+  assert.deepEqual(missing(ui.detail("task.get", {} as { fields: [] })), [
+    'SCHEMA /screens/a/components/task_get_detail: "fields" is missing.',
+  ]);
+  assert.deepEqual(missing(ui.form("task.delete", {} as { fields: [] })), [
+    'SCHEMA /screens/a/components/task_delete_form: "fields" is missing.',
+  ]);
+  assert.deepEqual(
+    missing(ui.detail("task.get", { fields: ["title"], rows: "lines" as unknown as [] })).map(
+      (line) => line.split(":")[0],
+    ),
+    ["SCHEMA /screens/a/components/task_get_detail/rows"],
   );
 });
