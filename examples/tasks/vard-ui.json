@@ -1,0 +1,457 @@
+{
+  "format": "vard-ui/1",
+  "interface": {
+    "id": "tasks_web",
+    "name": "Tasks",
+    "version": "1.0.0"
+  },
+  "service": {
+    "id": "tasks",
+    "version": "1.0.0"
+  },
+  "client": "web",
+  "languages": [
+    "en",
+    "nb"
+  ],
+  "start": "projects",
+  "navigation": [
+    {
+      "screen": "projects",
+      "label": {
+        "en": "Projects",
+        "nb": "Prosjekter"
+      },
+      "icon": "folder"
+    }
+  ],
+  "enums": {
+    "TaskStatus": {
+      "todo": {
+        "en": "To do",
+        "nb": "Ikke startet"
+      },
+      "in_progress": {
+        "en": "In progress",
+        "nb": "Pågår"
+      },
+      "done": {
+        "en": "Done",
+        "nb": "Ferdig"
+      }
+    }
+  },
+  "screens": {
+    "projects": {
+      "title": {
+        "en": "Projects",
+        "nb": "Prosjekter"
+      },
+      "root": "project_list_list",
+      "components": {
+        "project_list_list": {
+          "type": "list",
+          "view": "project.list",
+          "open": {
+            "screen": "project",
+            "params": {
+              "project_id": {
+                "field": "id"
+              }
+            }
+          },
+          "empty": {
+            "en": "No projects yet.",
+            "nb": "Ingen prosjekter ennå."
+          },
+          "columns": [
+            {
+              "field": "name"
+            },
+            {
+              "field": "private"
+            }
+          ],
+          "sort": [
+            {
+              "field": "name",
+              "dir": "asc"
+            }
+          ]
+        }
+      }
+    },
+    "project": {
+      "title": {
+        "en": "Tasks",
+        "nb": "Oppgaver"
+      },
+      "params": {
+        "project_id": {
+          "type": "uuid"
+        }
+      },
+      "root": "group",
+      "components": {
+        "group": {
+          "type": "group",
+          "children": [
+            "link",
+            "task_list_list",
+            "task_create_form"
+          ]
+        },
+        "link": {
+          "type": "link",
+          "label": {
+            "en": "All projects",
+            "nb": "Alle prosjekter"
+          },
+          "icon": "back",
+          "to": {
+            "screen": "projects"
+          }
+        },
+        "task_list_list": {
+          "type": "list",
+          "view": "task.list",
+          "params": {
+            "project_id": {
+              "param": "project_id"
+            }
+          },
+          "filters": [
+            "status"
+          ],
+          "density": "compact",
+          "open": {
+            "screen": "task",
+            "params": {
+              "task_id": {
+                "field": "id"
+              }
+            }
+          },
+          "empty": {
+            "en": "No tasks here.",
+            "nb": "Ingen oppgaver her."
+          },
+          "columns": [
+            {
+              "field": "title"
+            },
+            {
+              "field": "status"
+            },
+            {
+              "field": "due_on",
+              "label": {
+                "en": "Due",
+                "nb": "Frist"
+              }
+            },
+            {
+              "field": "assignee.name",
+              "label": {
+                "en": "Assignee",
+                "nb": "Ansvarlig"
+              }
+            },
+            {
+              "field": "label.label",
+              "label": {
+                "en": "Label",
+                "nb": "Merkelapp"
+              }
+            }
+          ],
+          "sort": [
+            {
+              "field": "due_on",
+              "dir": "asc"
+            }
+          ],
+          "row_actions": [
+            "task_set_status_action"
+          ]
+        },
+        "task_set_status_action": {
+          "type": "action",
+          "command": "task.setStatus",
+          "label": {
+            "en": "Done",
+            "nb": "Ferdig"
+          },
+          "icon": "check",
+          "values": {
+            "task_id": {
+              "field": "id"
+            },
+            "expected_version": {
+              "field": "version"
+            },
+            "status": {
+              "value": "done"
+            }
+          }
+        },
+        "task_create_form": {
+          "type": "form",
+          "command": "task.create",
+          "title": {
+            "en": "New task",
+            "nb": "Ny oppgave"
+          },
+          "fields": [
+            {
+              "input": "title"
+            },
+            {
+              "input": "due_on",
+              "label": {
+                "en": "Due",
+                "nb": "Frist"
+              }
+            },
+            {
+              "input": "assignee_id",
+              "label": {
+                "en": "Assignee",
+                "nb": "Ansvarlig"
+              },
+              "options": {
+                "view": "user.list",
+                "value": "id",
+                "label": "name"
+              }
+            },
+            {
+              "input": "label_id",
+              "label": {
+                "en": "Label",
+                "nb": "Merkelapp"
+              }
+            }
+          ],
+          "values": {
+            "project_id": {
+              "param": "project_id"
+            }
+          },
+          "submit": {
+            "en": "Add",
+            "nb": "Legg til"
+          },
+          "emphasis": "primary",
+          "after": {
+            "screen": "task",
+            "params": {
+              "task_id": {
+                "output": "task_id"
+              }
+            }
+          }
+        }
+      }
+    },
+    "task": {
+      "title": {
+        "en": "Task",
+        "nb": "Oppgave"
+      },
+      "params": {
+        "task_id": {
+          "type": "uuid"
+        }
+      },
+      "root": "group",
+      "components": {
+        "group": {
+          "type": "group",
+          "layout": "tabs",
+          "children": [
+            "group_2",
+            "group_3"
+          ]
+        },
+        "group_2": {
+          "type": "group",
+          "title": {
+            "en": "About",
+            "nb": "Om"
+          },
+          "children": [
+            "task_get_detail"
+          ]
+        },
+        "task_get_detail": {
+          "type": "detail",
+          "view": "task.get",
+          "params": {
+            "task_id": {
+              "param": "task_id"
+            }
+          },
+          "fields": [
+            {
+              "field": "title"
+            },
+            {
+              "field": "status"
+            },
+            {
+              "field": "due_on",
+              "label": {
+                "en": "Due",
+                "nb": "Frist"
+              }
+            },
+            {
+              "field": "assignee.name",
+              "label": {
+                "en": "Assignee",
+                "nb": "Ansvarlig"
+              }
+            },
+            {
+              "field": "project.name",
+              "label": {
+                "en": "Project",
+                "nb": "Prosjekt"
+              }
+            },
+            {
+              "field": "attachment"
+            }
+          ],
+          "actions": [
+            "task_update_form",
+            "link",
+            "task_delete_action"
+          ],
+          "missing": {
+            "en": "This task is gone.",
+            "nb": "Oppgaven finnes ikke lenger."
+          }
+        },
+        "task_update_form": {
+          "type": "form",
+          "command": "task.update",
+          "title": {
+            "en": "Change",
+            "nb": "Endre"
+          },
+          "fields": [
+            {
+              "input": "title",
+              "initial": {
+                "field": "title"
+              }
+            },
+            {
+              "input": "due_on",
+              "label": {
+                "en": "Due",
+                "nb": "Frist"
+              },
+              "initial": {
+                "field": "due_on"
+              }
+            },
+            {
+              "input": "assignee_id",
+              "label": {
+                "en": "Assignee",
+                "nb": "Ansvarlig"
+              },
+              "initial": {
+                "field": "assignee_id"
+              },
+              "options": {
+                "view": "user.list",
+                "value": "id",
+                "label": "name"
+              }
+            }
+          ],
+          "values": {
+            "task_id": {
+              "field": "id"
+            },
+            "expected_version": {
+              "field": "version"
+            }
+          }
+        },
+        "link": {
+          "type": "link",
+          "label": {
+            "en": "The project",
+            "nb": "Prosjektet"
+          },
+          "to": {
+            "screen": "project",
+            "params": {
+              "project_id": {
+                "field": "project_id"
+              }
+            }
+          }
+        },
+        "task_delete_action": {
+          "type": "action",
+          "command": "task.delete",
+          "label": {
+            "en": "Delete",
+            "nb": "Slett"
+          },
+          "icon": "delete",
+          "values": {
+            "task_id": {
+              "param": "task_id"
+            }
+          },
+          "confirm": {
+            "en": "Delete this task?",
+            "nb": "Slette denne oppgaven?"
+          },
+          "emphasis": "danger",
+          "after": "back"
+        },
+        "group_3": {
+          "type": "group",
+          "title": {
+            "en": "File",
+            "nb": "Fil"
+          },
+          "children": [
+            "text",
+            "task_attach_form"
+          ]
+        },
+        "text": {
+          "type": "text",
+          "text": {
+            "en": "A PDF or a PNG of at most 5 MB.",
+            "nb": "En PDF eller PNG på høyst 5 MB."
+          },
+          "tone": "muted"
+        },
+        "task_attach_form": {
+          "type": "form",
+          "command": "task.attach",
+          "fields": [
+            {
+              "input": "attachment"
+            }
+          ],
+          "values": {
+            "task_id": {
+              "param": "task_id"
+            }
+          }
+        }
+      }
+    }
+  }
+}

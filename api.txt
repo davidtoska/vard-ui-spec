@@ -1,0 +1,161 @@
+// index.d.ts
+import type { After, Emphasis, Go, Icon, InterfaceDocument, Text, Value } from "vard-ui-format";
+export { serviceTypes } from "./types.ts";
+export type { After, Emphasis, Go, Icon, InterfaceDocument, Text, Value };
+export declare const param: (name: string) => Value;
+export declare const field: (path: string) => Value;
+export declare const output: (name: string) => Value;
+export declare const fixed: (value: unknown) => Value;
+export interface ServiceNames {
+    clients: string;
+    views: Record<string, {
+        params: string;
+        fields: string;
+        sort: string;
+    }>;
+    commands: Record<string, {
+        input: string;
+        output: string;
+    }>;
+    enums: Record<string, string>;
+}
+export interface Node {
+    readonly id?: string;
+    readonly type: string;
+    readonly [key: string]: unknown;
+}
+type ViewName<S extends ServiceNames> = keyof S["views"] & string;
+type CommandName<S extends ServiceNames> = keyof S["commands"] & string;
+type Values<Name extends string> = {
+    [N in Name]?: Value;
+};
+export type Shown<Field extends string = string> = Field | {
+    field: Field;
+    label?: Text;
+};
+export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
+    id?: string;
+    columns: Shown<S["views"][V]["fields"]>[];
+    params?: Values<S["views"][V]["params"]>;
+    filters?: S["views"][V]["params"][];
+    sort?: (S["views"][V]["sort"] | {
+        field: S["views"][V]["sort"];
+        dir: "asc" | "desc";
+    })[];
+    layout?: "table" | "cards";
+    density?: "normal" | "compact";
+    open?: Go;
+    rowActions?: Node[];
+    empty?: Text;
+}
+export interface DetailInput<S extends ServiceNames, V extends ViewName<S>> {
+    id?: string;
+    fields: Shown<S["views"][V]["fields"]>[];
+    params?: Values<S["views"][V]["params"]>;
+    actions?: Node[];
+    missing?: Text;
+}
+export interface Options {
+    view: string;
+    params?: Record<string, Value | undefined>;
+    value: string;
+    label: string;
+}
+export interface FormField<Input extends string = string> {
+    input: Input;
+    label?: Text;
+    help?: Text;
+    initial?: Value;
+    options?: Options;
+}
+export interface FormInput<S extends ServiceNames, C extends CommandName<S>> {
+    id?: string;
+    title?: Text;
+    fields: (S["commands"][C]["input"] | FormField<S["commands"][C]["input"]>)[];
+    values?: Values<S["commands"][C]["input"]>;
+    submit?: Text;
+    emphasis?: Emphasis;
+    after?: After;
+}
+export interface ActionInput<S extends ServiceNames, C extends CommandName<S>> {
+    id?: string;
+    label: Text;
+    icon?: Icon;
+    values?: Values<S["commands"][C]["input"]>;
+    confirm?: Text;
+    emphasis?: Emphasis;
+    after?: After;
+}
+export interface ScreenInput {
+    title: Text;
+    params?: Record<string, string>;
+    show: Node;
+}
+export interface Screen extends ScreenInput {
+    readonly name: string;
+}
+export interface InterfaceInput<S extends ServiceNames = ServiceNames> {
+    interface: {
+        id: string;
+        name: string;
+        version: string;
+        description?: string;
+    };
+    client: S["clients"];
+    languages?: string[];
+    start?: string;
+    navigation?: {
+        screen: string;
+        label: Text;
+        icon?: Icon;
+    }[];
+    enums?: {
+        [E in keyof S["enums"]]?: {
+            [V in S["enums"][E]]?: Text;
+        };
+    };
+    screens: Screen[];
+}
+export interface Interface extends InterfaceInput {
+    readonly service: {
+        id: string;
+        version: string;
+    };
+}
+export interface Builders<S extends ServiceNames> {
+    define(input: InterfaceInput<S>): Interface;
+    list<V extends ViewName<S>>(view: V, input: ListInput<S, V>): Node;
+    detail<V extends ViewName<S>>(view: V, input: DetailInput<S, V>): Node;
+    form<C extends CommandName<S>>(command: C, input: FormInput<S, C>): Node;
+    action<C extends CommandName<S>>(command: C, input: ActionInput<S, C>): Node;
+    options<V extends ViewName<S>>(view: V, input: {
+        value: S["views"][V]["fields"];
+        label: S["views"][V]["fields"];
+        params?: Values<S["views"][V]["params"]>;
+    }): Options;
+}
+export declare function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
+    id: string;
+    version: string;
+}): Builders<S>;
+export declare const group: (children: Node[], options?: {
+    id?: string;
+    title?: Text;
+    layout?: "stack" | "columns" | "tabs";
+}) => Node;
+export declare const text: (value: Text, options?: {
+    id?: string;
+    tone?: "normal" | "muted" | "warning";
+}) => Node;
+export declare const link: (label: Text, to: Go, options?: {
+    id?: string;
+    icon?: Icon;
+}) => Node;
+export declare const screen: (name: string, input: ScreenInput) => Screen;
+export declare function compile(input: Interface): InterfaceDocument;
+
+// types.d.ts
+import { type VardDocument } from "vard-format";
+export declare function serviceTypes(service: VardDocument, options?: {
+    client?: string;
+}): string;

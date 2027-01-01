@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { ICONS, validate } from "vard-ui-format";
+import * as library from "../src/index.ts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (path: string) => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
+const examples = (path: string) =>
+  [...read(path).matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]!);
+const service = JSON.parse(read("examples/tasks/vard.json"));
+// Inside the package, so that the examples can import it by its own name.
+const dir = mkdtempSync(join(root, "test", "docs-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+const PRELUDE = `
+import { compile, field, fixed, group, interfaceFor, link, output, param, screen, serviceTypes, text } from "vard-ui-spec";
+import { type Service, service } from "./service.ts";
+const ui = interfaceFor<Service>(service);
+void [compile, serviceTypes];
+`;
+
+test("the code in the documentation works", async () => {
+  copyFileSync(join(root, "examples/tasks/service.ts"), join(dir, "service.ts"));
+  copyFileSync(join(root, "examples/tasks/vard.json"), join(dir, "vard.json"));
+  const files = { "readme.ts": "README.md", "start.ts": "docs/getting-started.md" };
+  for (const [file, path] of Object.entries(files)) {
+    const found = examples(path);
+    assert.equal(found.length, 1, path);
+    writeFileSync(join(dir, file), found[0]!);
+  }
+  writeFileSync(
+    join(dir, "guide.ts"),
+    PRELUDE +
+      examples("docs/guide.md")
+        .map((code) => `{\n${code}}`)
+        .join("\n"),
+  );
+  writeFileSync(join(dir, "tsconfig.json"), '{"extends":"../../tsconfig.json","include":["."]}');
+  execFileSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", dir], {
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  const load = (file: string) => import(pathToFileURL(join(dir, file)).href);
+  for (const file of Object.keys(files)) {
+    const result = validate(library.compile((await load(file)).default), service);
+    assert.deepEqual(result, { valid: true, errors: [], warnings: [] }, file);
+  }
+  await load("guide.ts");
+
+  // What the page for getting started says about the mistake in it.
+  const start = read("docs/getting-started.md");
+  const wrong = examples("docs/getting-started.md")[0]!.replace(
+    '        params: { project_id: param("project_id") },\n',
+    "",
+  );
+  writeFileSync(
+    join(dir, "wrong.ts"),
+    wrong.replace(
+      "import { field, interfaceFor, param, screen }",
+      "import { field, interfaceFor, screen }",
+    ),
+  );
+  const cli = [
+    join(root, "dist/cli.js"),
+    "build",
+    "wrong.ts",
+    "--service",
+    "vard.json",
+    "--out",
+    "wrong.json",
+  ];
+  const result = spawnSync(process.execPath, cli, { cwd: dir, encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.ok(start.includes(`\`\`\`\n${result.stderr}\`\`\``), result.stderr);
+});
+
+test("the guide covers the whole language, and names only what exists", () => {
+  const guide = read("docs/guide.md");
+  for (const name of Object.keys(library)) assert.ok(guide.includes(name), name);
+  for (const name of Object.keys(library.interfaceFor({ id: "x", version: "1" }))) {
+    assert.ok(guide.includes(`ui.${name}(`), name);
+  }
+  const listed = guide
+    .match(/The icons are (.+)\./)![1]!
+    .replaceAll(" and ", ", ")
+    .replaceAll("`", "")
+    .split(", ");
+  assert.deepEqual(listed, [...ICONS]);
+  const rules = read("node_modules/vard-ui-format/spec/4-rules.md");
+  for (const [, code] of guide.matchAll(/`([A-Z]+_[A-Z_]+)`/g))
+    assert.ok(rules.includes(`| \`${code}\` |`), code);
+});
+
+test("the version is the same as the format's", () => {
+  const { version, dependencies } = JSON.parse(read("package.json"));
+  assert.equal(JSON.parse(read("node_modules/vard-ui-format/package.json")).version, version);
+  // Beside the format in one repository it is the folder. On its own it is the tag of the version.
+  const format = dependencies["vard-ui-format"];
+  assert.ok(format === "workspace:*" || format.endsWith(`#v${version}`), format);
+  assert.ok(read("docs/getting-started.md").includes(`vard-ui-spec#v${version}\n`));
+  assert.ok(read("README.md").includes(`Status: ${version},`));
+  assert.ok(read("CHANGELOG.md").includes(`\n## ${version} (`));
+});
+
+test("the command in the documentation is the command", () => {
+  const usage = spawnSync(process.execPath, [join(root, "dist/cli.js"), "--help"], {
+    encoding: "utf8",
+  }).stdout;
+  for (const page of ["README.md", "docs/getting-started.md"]) {
+    for (const [, line] of read(page).matchAll(/^(vard-ui [a-z]+ .*)$/gm)) {
+      const [, action, ...rest] = line!.split(" ");
+      assert.ok(usage.includes(`vard-ui ${action} `), line);
+      for (const option of rest.filter((word) => word.startsWith("--")))
+        assert.ok(usage.includes(option), line);
+    }
+  }
+});
+
+test("links in the documentation lead somewhere", () => {
+  const docs = readdirSync(join(root, "docs")).map((file) => `docs/${file}`);
+  for (const from of ["README.md", "CHANGELOG.md", "AGENTS.md", ...docs]) {
+    for (const [, link] of read(from).matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
+      const [path, anchor] = link!.split("#");
+      const target = path ? join(dirname(from), path) : from;
+      const anchors = [...read(target).matchAll(/^#+ (.+)$/gm)].map((m) =>
+        m[1]!
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N} _-]/gu, "")
+          .replaceAll(" ", "-"),
+      );
+      if (anchor) assert.ok(anchors.includes(anchor), `${from}: ${link}`);
+    }
+  }
+});

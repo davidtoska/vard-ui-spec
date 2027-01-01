@@ -1,0 +1,56 @@
+{
+  "name": "vard-ui-spec",
+  "version": "0.1.0",
+  "description": "Write a vard-ui/1 interface in TypeScript: the language and the vard-ui command.",
+  "license": "MIT",
+  "author": "David Toska",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/davidtoska/vard-ui-spec.git"
+  },
+  "homepage": "https://github.com/davidtoska/vard-ui-spec#readme",
+  "bugs": "https://github.com/davidtoska/vard-ui-spec/issues",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "vard-ui": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "api.txt",
+    "CHANGELOG.md",
+    "examples/tasks/interface.vard-ui.ts"
+  ],
+  "scripts": {
+    "prepare": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "pnpm check",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "node --test \"test/*.test.ts\"",
+    "api": "node scripts/api.ts",
+    "example": "node scripts/example.ts",
+    "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm api --check && pnpm example --check && pnpm test"
+  },
+  "dependencies": {
+    "vard-format": "github:davidtoska/vard-format#v0.2.0",
+    "vard-ui-format": "github:davidtoska/vard-ui-format#v0.1.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^22.18.0",
+    "typescript": "^7.1.2",
+    "vard-spec": "github:davidtoska/vard-spec#v0.2.0"
+  }
+}
