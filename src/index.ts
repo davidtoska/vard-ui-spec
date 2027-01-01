@@ -225,6 +225,44 @@ export interface Builders<S extends ServiceNames> {
   ): Options;
 }
 
+// A key that the function writes itself, given once more in its input: `row_actions` beside
+// `rowActions`, or a `view` beside the view. One of the two would be lost, and nothing would say
+// so. It is remembered here, outside the document, and `compile` refuses it where it stands.
+const MISWRITTEN = Symbol.for("vard-ui-spec.miswritten");
+const INSTEAD: Record<string, string> = {
+  row_actions: "Write rowActions.",
+  view: "The view is the first argument of the function: leave the key out.",
+  command: "The command is the first argument of the function: leave the key out.",
+};
+function made<Out extends object>(
+  out: Out,
+  what: string,
+  input: unknown,
+  own: Record<string, unknown>,
+): Out {
+  if (typeof input !== "object" || input === null) return out;
+  const given = input as Record<string, unknown>;
+  const found = Object.keys(own).filter((key) => given[key] !== undefined);
+  if (found.length === 0) return out;
+  // What the function was called with names the component where it is refused.
+  Object.assign(out, own);
+  const told = found.map(
+    (key) =>
+      `${what} was given the key "${key}". ${INSTEAD[key] ?? "The function sets it itself: leave the key out."}`,
+  );
+  return Object.defineProperty(out, MISWRITTEN, { value: told.join(" "), enumerable: true });
+}
+const miswritten = (value: unknown): string | undefined =>
+  typeof value === "object" && value !== null
+    ? (value as { [MISWRITTEN]?: string })[MISWRITTEN]
+    : undefined;
+
+/** An error of `compile`, with the place in the document that it is about. */
+const refuse = (path: string, message: string): Error =>
+  Object.assign(new Error(message), { path });
+const pointer = (...keys: string[]) =>
+  keys.map((key) => `/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
+
 // The editor stops a list that is missing or is something else. Without the editor it is passed
 // on as it is, so that the validator says what is wrong with it.
 const each = <Item, Out>(list: readonly Item[], write: (item: Item) => Out): Out[] =>
@@ -241,37 +279,66 @@ export function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
   version: string;
 }): Builders<S> {
   return {
-    define: (input) => ({ ...input, service: { id: service.id, version: service.version } }),
-    list: (view, { columns, rowActions, sort, ...rest }) => ({
-      type: "list",
-      view,
-      ...rest,
-      columns: shown(columns),
-      sort: sort && each(sort, (s) => (typeof s === "string" ? { field: s, dir: "asc" } : s)),
-      // The name of the document follows along when it was written instead, and is not lost.
-      ...(rowActions === undefined ? {} : { row_actions: rowActions }),
-    }),
-    detail: (view, input) => ({
-      type: "detail",
-      view,
-      ...input,
-      fields: shown(input.fields),
-      rows:
-        input.rows &&
-        each(input.rows, (rows) =>
-          typeof rows === "object" && rows !== null
-            ? { ...rows, columns: shown(rows.columns) }
-            : rows,
-        ),
-    }),
-    form: (command, input) => ({
-      type: "form",
-      command,
-      ...input,
-      fields: each(input.fields, (f) => (typeof f === "string" ? { input: f } : f)),
-    }),
-    action: (command, input) => ({ type: "action", command, ...input }),
-    options: (view, input) => ({ view, ...input }),
+    define: (input) =>
+      made(
+        { ...input, service: { id: service.id, version: service.version } },
+        "ui.define",
+        input,
+        { service: { id: service.id, version: service.version } },
+      ),
+    list: (view, input) => {
+      const { columns, rowActions, sort, ...rest } = input;
+      const node = {
+        type: "list",
+        view,
+        ...rest,
+        columns: shown(columns),
+        sort: sort && each(sort, (s) => (typeof s === "string" ? { field: s, dir: "asc" } : s)),
+        ...(rowActions === undefined ? {} : { row_actions: rowActions }),
+      };
+      return made(node, `The list of "${view}"`, input, {
+        type: "list",
+        view,
+        row_actions: rowActions,
+      });
+    },
+    detail: (view, input) =>
+      made(
+        {
+          type: "detail",
+          view,
+          ...input,
+          fields: shown(input.fields),
+          rows:
+            input.rows &&
+            each(input.rows, (rows) =>
+              typeof rows === "object" && rows !== null
+                ? { ...rows, columns: shown(rows.columns) }
+                : rows,
+            ),
+        },
+        `The detail of "${view}"`,
+        input,
+        { type: "detail", view },
+      ),
+    form: (command, input) =>
+      made(
+        {
+          type: "form",
+          command,
+          ...input,
+          fields: each(input.fields, (f) => (typeof f === "string" ? { input: f } : f)),
+        },
+        `The form of "${command}"`,
+        input,
+        { type: "form", command },
+      ),
+    action: (command, input) =>
+      made({ type: "action", command, ...input }, `The action of "${command}"`, input, {
+        type: "action",
+        command,
+      }),
+    options: (view, input) => made({ view, ...input }, `ui.options of "${view}"`, input, { view }),
   };
 }
 
@@ -279,24 +346,23 @@ export function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
 export const group = (
   children: Node[],
   options: { id?: string; title?: Text; layout?: "stack" | "columns" | "tabs" } = {},
-): Node => ({ type: "group", ...options, children });
+): Node =>
+  made({ type: "group", ...options, children }, "A group", options, { type: "group", children });
 
 /** A text. */
 export const text = (
   value: Text,
   options: { id?: string; tone?: "normal" | "muted" | "warning" } = {},
-): Node => ({ type: "text", text: value, ...options });
+): Node =>
+  made({ type: "text", text: value, ...options }, "A text", options, { type: "text", text: value });
 
 /** A way to another screen, as something to press. */
-export const link = (label: Text, to: Go, options: { id?: string; icon?: Icon } = {}): Node => ({
-  type: "link",
-  label,
-  ...options,
-  to,
-});
+export const link = (label: Text, to: Go, options: { id?: string; icon?: Icon } = {}): Node =>
+  made({ type: "link", label, ...options, to }, "A link", options, { type: "link", label, to });
 
 /** A screen. Its name is in its address, and in every way that leads to it. */
-export const screen = (name: string, input: ScreenInput): Screen => ({ name, ...input });
+export const screen = (name: string, input: ScreenInput): Screen =>
+  made({ name, ...input }, "The screen", input, { name });
 
 const CHILDREN = ["children", "row_actions", "actions"];
 // What the keys of CHILDREN are called where they are written.
@@ -318,8 +384,21 @@ function idOf(node: Node): string {
  */
 export function compile(input: Interface): InterfaceDocument {
   const screens: Record<string, unknown> = {};
+  if (miswritten(input)) throw refuse("", miswritten(input)!);
   for (const s of input.screens) {
-    if (Object.hasOwn(screens, s.name)) throw new Error(`There are two screens named "${s.name}".`);
+    const at = pointer("screens", String(s.name));
+    if (Object.hasOwn(screens, s.name)) {
+      throw refuse(at, `There are two screens named "${s.name}".`);
+    }
+    if (miswritten(s)) throw refuse(at, `In the screen "${s.name}": ${miswritten(s)}`);
+    // What `show` becomes in the document. Written here, it would be lost.
+    for (const key of ["root", "components"]) {
+      if ((s as unknown as Record<string, unknown>)[key] === undefined) continue;
+      throw refuse(
+        at,
+        `The screen "${s.name}" was given the key "${key}". Write show, with the component the screen shows.`,
+      );
+    }
     const components: Record<string, unknown> = {};
     // The ids that are chosen are taken first, so that a made one never takes a chosen one.
     const chosen = new Set<string>();
@@ -330,14 +409,18 @@ export function compile(input: Interface): InterfaceDocument {
           : typeof node === "object" && node !== null
             ? "an object without a type"
             : String(node === undefined ? "nothing" : typeof node);
-        throw new Error(
+        throw refuse(
+          at,
           `In the screen "${s.name}", ${where} is not a component, but ${found}. ` +
             "A component is made by ui.list, ui.detail, ui.form, ui.action, group, text or link.",
         );
       }
       if (node.id !== undefined) {
         if (chosen.has(node.id)) {
-          throw new Error(`The screen "${s.name}" has two components with the id "${node.id}".`);
+          throw refuse(
+            `${at}${pointer("components", String(node.id))}`,
+            `The screen "${s.name}" has two components with the id "${node.id}".`,
+          );
         }
         chosen.add(node.id);
       }
@@ -345,7 +428,7 @@ export function compile(input: Interface): InterfaceDocument {
         if (node[key] === undefined) continue;
         const inside = `${WRITTEN[key] ?? key} of the ${node.type}`;
         if (!Array.isArray(node[key])) {
-          throw new Error(`In the screen "${s.name}", ${inside} must be a list of components.`);
+          throw refuse(at, `In the screen "${s.name}", ${inside} must be a list of components.`);
         }
         for (const child of node[key] as Node[]) collect(child, `an item of ${inside}`);
       }
@@ -356,6 +439,21 @@ export function compile(input: Interface): InterfaceDocument {
       if (node.id === undefined) {
         for (let n = 2; chosen.has(id) || Object.hasOwn(components, id); n++)
           id = `${idOf(node)}_${n}`;
+      }
+      const here = `${at}${pointer("components", id)}`;
+      if (miswritten(node)) throw refuse(here, `In the screen "${s.name}": ${miswritten(node)}`);
+      // The options of a form field and of a filter are made by a function too.
+      for (const key of ["fields", "filters"]) {
+        const items = Array.isArray(node[key]) ? (node[key] as { options?: unknown }[]) : [];
+        for (const [index, item] of items.entries()) {
+          const told = miswritten(item?.options);
+          if (told) {
+            throw refuse(
+              `${here}${pointer(key, String(index), "options")}`,
+              `In the screen "${s.name}": ${told}`,
+            );
+          }
+        }
       }
       const out: Record<string, unknown> = {};
       components[id] = out;

@@ -136,11 +136,6 @@ test("the short forms are written out", () => {
     row_actions: ["task_attach_form"],
   });
   assert.deepEqual(components(doc).task_attach_form.fields, [{ input: "attachment" }]);
-  // `rowActions` written with the name it has in the document is not lost.
-  const named = one(
-    ui.list("project.list", { columns: ["name"], row_actions: [text("Hi")] } as never),
-  );
-  assert.deepEqual(components(named).project_list_list.row_actions, ["text"]);
   // Everything in the screen is right. Only a first screen with params is not.
   assert.deepEqual(
     validate(doc, service).errors.map((e) => e.code),
@@ -399,6 +394,97 @@ test("what is not a component is refused, and says where it is", () => {
     group(text("One") as unknown as Node[]),
     "children of the group must be a list of components.",
   );
+});
+
+test("a key that a function writes itself is refused, and never lost in silence", () => {
+  const refused = (show: () => Node, path: string, message: string) =>
+    assert.throws(() => one(show()), { path: `/screens/a${path}`, message });
+  const list = "/components/project_list_list";
+  // The name of the document, alone and beside the name of the language.
+  for (const more of [{}, { rowActions: [text("One")] }]) {
+    refused(
+      () =>
+        ui.list("project.list", {
+          columns: ["name"],
+          row_actions: [text("Two")],
+          ...more,
+        } as never),
+      list,
+      'In the screen "a": The list of "project.list" was given the key "row_actions". Write rowActions.',
+    );
+  }
+  refused(
+    () => ui.list("project.list", { columns: ["name"], view: "task.list" } as never),
+    list,
+    'In the screen "a": The list of "project.list" was given the key "view". The view is the first argument of the function: leave the key out.',
+  );
+  refused(
+    () => ui.action("task.delete", { label: "Delete", command: "task.create" } as never),
+    "/components/task_delete_action",
+    'In the screen "a": The action of "task.delete" was given the key "command". The command is the first argument of the function: leave the key out.',
+  );
+  refused(
+    () => ui.detail("task.get", { fields: ["title"], type: "list" } as never),
+    "/components/task_get_detail",
+    'In the screen "a": The detail of "task.get" was given the key "type". The function sets it itself: leave the key out.',
+  );
+  refused(
+    () => text("One", { text: "Two" } as never),
+    "/components/text",
+    'In the screen "a": A text was given the key "text". The function sets it itself: leave the key out.',
+  );
+  refused(
+    () => group([link("One", { screen: "a" }, { to: { screen: "b" } } as never)]),
+    "/components/link",
+    'In the screen "a": A link was given the key "to". The function sets it itself: leave the key out.',
+  );
+  refused(
+    () =>
+      ui.form("task.create", {
+        fields: [
+          {
+            input: "assignee_id",
+            options: ui.options("user.list", {
+              value: "id",
+              label: "name",
+              view: "project.list",
+            } as never),
+          },
+        ],
+      }),
+    "/components/task_create_form/fields/0/options",
+    'In the screen "a": ui.options of "user.list" was given the key "view". The view is the first argument of the function: leave the key out.',
+  );
+  const input = { interface: { id: "x", name: "X", version: "1.0.0" }, client: "web" } as const;
+  assert.throws(
+    () =>
+      compile(
+        ui.define({
+          ...input,
+          screens: [screen("a", { title: "A", show: text("One"), root: "text" } as never)],
+        }),
+      ),
+    {
+      path: "/screens/a",
+      message:
+        'The screen "a" was given the key "root". Write show, with the component the screen shows.',
+    },
+  );
+  assert.throws(
+    () => compile(ui.define({ ...input, service: { id: "other" }, screens: [] } as never)),
+    {
+      path: "",
+      message:
+        'ui.define was given the key "service". The function sets it itself: leave the key out.',
+    },
+  );
+  // A key that is left out, or is undefined, is not a key that was given.
+  const fine = one(ui.list("project.list", { columns: ["name"], row_actions: undefined } as never));
+  assert.deepEqual(components(fine).project_list_list, {
+    type: "list",
+    view: "project.list",
+    columns: [{ field: "name" }],
+  });
 });
 
 test("a list that is left out is passed on, so that the validator says what is missing", () => {
