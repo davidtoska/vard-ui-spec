@@ -2,6 +2,37 @@
 
 vard-ui-spec and vard-ui-format always have the same version.
 
+## Unreleased
+
+From the first round of interfaces written by AI for services it had not seen. The language has no new function and no new type, and a valid interface gives the document it gave before.
+
+### The command
+
+- **`vard-ui build` without `--out` checks the interface, and writes nothing.** `vard-ui build interface.vard-ui.ts --service vard.json --json` is the command of the guide, and it answered `build needs --out.` With a valid interface it says `Valid. Nothing was written: there is no --out.` on stderr, and the exit code is 0. `--check` compares with the file of `--out`, and without one it has nothing to compare.
+- **A file that cannot be loaded is told with the place.** A missing comma, or a name that is not defined, gave `Cannot load interface.vard-ui.ts: bookz is not defined`. Under it is now `at`, the file and the line. The exit code is 2, as before.
+- **`vard-ui build` names a key as the language writes it.** `"colums" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty.` Before, the list had `type`, `view` and `row_actions`, which no one writes. A screen is told `show`, and not `root` and `components`. `vard-ui check` reads a document, and names what the document has.
+- `fixed(undefined)` is told `A value is written with param(...), field(...), output(...) or fixed(...), and fixed(...) needs a value.` Before, it named a key `value`.
+- An `id` that is not a name gives one error, at the component. Before, there was one more at the place that points at it. No screens gives one error too, and nothing about `start`.
+- **`NOT_COMPILED` has a path**, such as `/screens/projects/components/project_list_list`, also with `--json`. Without `--json` it is printed as every other error, with the code and the path, and with `1 error(s). Nothing was written.`
+
+### `compile`
+
+- **A key that a function writes itself is refused.** `ui.list(..., { row_actions: [...] })` is told `The list of "project.list" was given the key "row_actions". Write rowActions.` In 0.2.0 it followed along, and beside `rowActions` one of the two was lost without a word. The same holds for a `view`, a `command` or a `type` in the object a function takes, for `root` and `components` of a screen, and for the others a function sets: before, they took the place of what the function was called with.
+- The errors of `compile` have a `path`: the screen, and the component when it has an id.
+
+### The documentation
+
+- The guide has the command that checks without writing, and a table of what the editor checks and what only the build checks: the names in `field(...)`, `param(...)` and `output(...)`, the types of values, and every name of a screen are for the build.
+- It says that `MISSING_TEXT` is an error, and names `UNREACHABLE_SCREEN`.
+- New in it: the values of `tone` and `emphasis`, that `sort` is a fixed order, how a `bool`, a `decimal` and a list are filled in as filters, what a `null` does to a link, an action and a field, how the language is chosen, that a file needs the `id` of its row to be downloaded, and that a view for `options` should be small.
+- `docs/decisions.md` says why a key given twice is refused, why an object written by hand is accepted, and why `build` and `check` word a key differently.
+
+### Open questions
+
+1. **Names checked in the editor.** Typing `field(...)`, `param(...)`, `output(...)` and the names of screens needs other exported types, and a person to approve them. It is 2 and 3 of the questions of 0.2.0.
+2. **The message of the types for `rows`** on a view without a relation to many rows is `not assignable to type 'never'`. A better one needs another type for `Rows`.
+3. **A file column without `id`** builds without a warning. The warning belongs in vard-ui-format.
+
 ## 0.2.0 (2027-01-01)
 
 For vard-ui/1 as it is in vard-ui-format after 0.1.0: filters with more than a name, rows of a relation to many in a detail, and a form that asks first. The language got no new function. Two types are new, `Filter` and `Rows`.

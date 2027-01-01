@@ -37,6 +37,10 @@ text("Nothing yet.");
 text({ en: "Nothing yet.", nb: "Ingenting ennå." });
 ```
 
+Every text must be there in the first language of `languages`. An object without it is the error `MISSING_TEXT`, and nothing is built. An object that lacks one of the other languages is the warning `MISSING_TRANSLATION`, and the first language is shown instead.
+
+The renderer shows the language in `languages` that fits the user best, and the first when none does. The format does not say how the user changes the language: that is up to the renderer, and a document cannot say it.
+
 A label you leave out is made from the name: the column `due_on` gets `Due on`, and `assignee.name` gets `Assignee name`. Write a label when that is not good enough.
 
 ## Screens
@@ -63,6 +67,14 @@ A value says where something comes from.
 | `fixed("done")` | A fixed value | Everywhere |
 
 A value must have the type of what it is given to. `field("title")` cannot be given to a `uuid`.
+
+The editor does not check a value. `field("titel")`, `param("nothing")`, `output("id")` and `fixed("7")` for an `int` are all accepted by the types, since a value does not know where it is used. `vard-ui build` checks each of them: the name, the type, and whether the value can stand where it is. See [What the editor checks, and what only the build checks](#what-the-editor-checks-and-what-only-the-build-checks).
+
+A value can turn out to be `null` when the screen runs, such as `field("assignee_id")` of a task without an assignee:
+
+- A way to another screen with a `null` for one of its params is not offered: a link with it is not shown.
+- An action or a form with a `null` in `values`, for an input that does not take `null`, is shown and cannot be used.
+- An `initial` that is `null` gives an empty field.
 
 A way to another screen is the name of the screen, and a value for each of its params:
 
@@ -96,9 +108,10 @@ ui.list("task.list", {
 - `params` gives values to params of the view. Every param the view needs must have one, or be a [filter](#filters) that starts with a value.
 - `filters` are the params the user may set. A param is in `params` or in `filters`, never in both.
 - `columns` are fields the view returns. `assignee.name` is a field of a row the view brings along. Rows of a relation to many, such as the lines of an order, are not fields of the row: a detail shows them with [`rows`](#rows).
-- `sort` can only name fields in the `sort_by` of the view.
+- `sort` is the order the list asks the view for. It is fixed: it is not a list of columns the user can sort by. It can only name fields in the `sort_by` of the view. A renderer may let the user sort by the other fields in `sort_by`, and a document cannot ask for that or stop it.
 - `layout` is `"table"` (default) or `"cards"`, and `density` is `"normal"` (default) or `"compact"`.
-- `open` is where a row leads, and `rowActions` are forms, actions and links shown with each row. Both can read the row with `field(...)`. In the document, and in the path of an error, `rowActions` is `row_actions`.
+- `open` is where a row leads, and `rowActions` are forms, actions and links shown with each row. Both can read the row with `field(...)`. In the document, and in the path of an error, `rowActions` is `row_actions`. Write `rowActions`: the build refuses `row_actions` in the TypeScript file.
+- How a field is shown follows its type in the service: a `bool` as yes or no, an enum as the label of its value, a list as its values after each other, and `null` as nothing. A `file` field is shown as the name of the file, with a way to download it when the row has its `id`. So a view that returns a file must return `id` too, or the name is only a text. The same holds in a detail, and in `rows`, where the row is the related row: its include must have `id` among its fields.
 - The list offers the next page by itself, as long as the view has more rows.
 
 ### Filters
@@ -127,7 +140,8 @@ ui.list("task.list", {
 | `initial` | The value the filter starts with: `param(...)` of the screen, or `fixed(...)`. Never `field(...)` or `output(...)`: a filter is there before any row and any command |
 | `options` | Lets the user choose among the rows of a view, made by `ui.options` as for a form field. `value` must have the type of the param |
 
-- How a filter is filled in follows the type of the param, as a form field follows its input: an enum is one of its values, a `date` is a date field, and a `bool` is a switch.
+- How a filter is filled in follows the type of the param, as a form field follows its input: an enum is one of its values, a `date` is a date field, a number is a number field, and a `decimal` is sent as text. A param that is a list is filled in as values that can be added and removed.
+- A `bool` is a switch, or one of three choices when it may be `null`. A `bool` that may be left out is not sent until the user sets it, so a filter for such a param has three states: not set, yes and no. It is not a plain switch with two. How the three are drawn is up to the renderer.
 - A filter the user left empty is not sent. A filter with `initial` is sent from the first request.
 - A param the view needs can be a filter only when it has `initial`. The user can change such a filter, and cannot empty it. Here the list starts with the project the screen was opened with, and the user may choose another.
 - A `uuid` param needs `options`, or the user would have to type the id. The validator warns with `NO_OPTIONS`.
@@ -226,7 +240,8 @@ ui.form("task.create", {
 - `submit` is the text of the button, and `confirm` is a text the user must agree to before the command runs, as in an action. Use it for what cannot be undone.
 - A form needs at least one field. A command where the user fills in nothing is an `action`.
 - An input with a choice set, such as `label_id`, offers the options of the set by itself.
-- A file input is a field. The user uploads the file.
+- A file input is a field. The user uploads the file. Nothing can be given to it in `values` or `initial`.
+- A view that gives `options` should return few rows. The renderer must let the user reach every row, and the format does not say how: with a search, with pages, or by reading everything. The renderer of vard-app reads every page of the view before it shows the choices. There is no key for a limit, and none for a search.
 
 A form that changes a row starts with the values of the row. Put it in the `actions` of a detail, and give each field its `initial`:
 
@@ -264,6 +279,8 @@ ui.action("task.delete", {
 
 `after` says what follows when the command went well: `"stay"` (default), `"back"`, or a way to another screen.
 
+`emphasis` of an action and of a form is `"normal"` (default), `"primary"` or `"danger"`. There are no other values: a colour is not one.
+
 ## group, text and link
 
 ```ts
@@ -278,6 +295,8 @@ link("All projects", { screen: "projects" }, { icon: "back" });
 ```
 
 A group shows its children as a `stack` (default), in `columns`, or as `tabs`. A tab is a group with a `title`.
+
+`tone` of a text is `"normal"` (default), `"muted"` or `"warning"`. There are no other values. `"danger"` is a value of `emphasis`, and not of `tone`.
 
 The icons are `add`, `archive`, `back`, `calendar`, `check`, `close`, `delete`, `download`, `edit`, `file`, `filter`, `folder`, `forward`, `home`, `info`, `link`, `list`, `lock`, `mail`, `more`, `phone`, `refresh`, `search`, `settings`, `star`, `time`, `upload`, `user`, `users` and `warning`.
 
@@ -321,7 +340,11 @@ These are not in the language, and not in the format. Do not look for a way arou
 | `field(...)` as the `initial` of a filter | `ROW_NEEDED` | `param(...)` or `fixed(...)`. A filter has no row |
 | A form without fields | `SCHEMA`: `fields` must not be empty | Use an `action` |
 | A string, `undefined` or `ui.options(...)` where a component goes | `vard-ui build` stops with `In the screen ... is not a component` | Give it a component. To leave one out, leave it out of the list |
-| A text in only one of the languages | The warning `MISSING_TRANSLATION`, or `MISSING_TEXT` when it is the first language | Write it in every language of `languages` |
+| A text without the first language | The error `MISSING_TEXT`. Nothing is built | Write it in the first language of `languages` |
+| A text without one of the other languages | The warning `MISSING_TRANSLATION` | Write it in every language of `languages` |
+| A screen that nothing leads to: it is not the first, and no menu, row, link or `after` names it | The warning `UNREACHABLE_SCREEN`: `Nothing leads to the screen "book".` | Lead to it, or remove it. It is only reported when there are no errors |
+| `row_actions`, as the document has it, or a `view`, a `command` or a `type` in the object a function takes | `vard-ui build` stops with `... was given the key "row_actions". Write rowActions.` | Write the key as this guide does. Nothing is built, so neither of two spellings is lost |
+| A mistake in the TypeScript itself, such as a missing comma or a name that is not defined | `Cannot load interface.vard-ui.ts: ...`, and under it `at`, the file and the line | Fix the line. The exit code is 2, and `--json` prints nothing |
 | A key that does not exist | `SCHEMA` or `UNKNOWN_KEY`. Errors of the structure come alone, before every other | Fix them first, and build again |
 
 ## Writing with an AI
@@ -330,10 +353,32 @@ The language is made so that an AI can write an interface, and so that a wrong o
 
 1. Run `vard-ui types vard.json --client <client> --out service.ts`, and read `service.ts`. Use only the names in it: for each view its `params`, its `fields`, what it can be sorted by, and its `relations` to many rows with the fields of their rows, and for each command its `input` and `output`. It has names and no types: read `vard.json` for the type of a param or an input, and for which of them are needed.
 2. Write `interface.vard-ui.ts` with one `screen(...)` at a time.
-3. Run `vard-ui build ... --json`. For each error, read the `code`, the `path` and the `message`. The message lists the names that exist. The path leads into the document: `/screens/project/components/task_list_list/filters/0` is the first filter of the list of `task.list` on the screen `project`. `vard-ui build` does not check the types of the TypeScript file, so a name the editor would have marked is found here instead.
+3. Run `vard-ui build interface.vard-ui.ts --service vard.json --json`. Without `--out` it checks the interface and writes nothing, so it can be run as often as needed. For each error, read the `code`, the `path` and the `message`. The message lists the names that exist, and names a key as it is written here. The path leads into the document: `/screens/project/components/task_list_list/filters/0` is the first filter of the list of `task.list` on the screen `project`. `vard-ui build` does not check the types of the TypeScript file, so a name the editor would have marked is found here instead. Add `--out vard-ui.json` to write the document when it is valid.
 4. Repeat until the result is valid and has no warnings. A warning that only a change to the service can remove, such as `NO_OPTIONS` when no view lists the rows to choose among, is left, and told to a person.
 5. Never edit `vard-ui.json` or `service.ts` by hand, and never change the service to make a screen build without asking a person.
 6. When the work is done, report what the language or the format did not do for you, as described below.
+
+### What the editor checks, and what only the build checks
+
+The types are a help, and the validator decides. Run both when you can: `tsc` for the types, and `vard-ui build` for everything.
+
+| | The editor and `tsc` | `vard-ui build` |
+|---|---|---|
+| The name of a view, a command and the client | yes | yes |
+| A column, a field of a detail, a param of a view, an input, a field of `sort`, a relation and a column of `rows`, a value of an enum in `enums` | yes | yes |
+| A key that does not exist, such as `colums` | yes | yes |
+| The name in `field(...)`, `param(...)` and `output(...)`, and whether it can stand there | no | yes |
+| The type of a value, such as `fixed("7")` for an `int` | no | yes |
+| The name of a screen in `open`, `link`, `after`, `navigation` and `start`, and the params it is given | no | yes |
+| The type of a param of a screen, such as `params: { n: "number" }` | no | yes |
+| An input or a param that is needed and missing | no | yes |
+| A text that lacks a language, and everything else in the table of mistakes | no | yes |
+
+So when a field is removed from a view, the editor marks the column `"summary"`, and not `initial: field("summary")` two lines below. The build marks both.
+
+One message of the types says less than the build. `rows` on a view without an include of a relation to many rows gives `Type '{ relation: string; ... }' is not assignable to type 'never'`. It means that the view has no such relation: `relations` of the view is `{}` in `service.ts`. The build says it in words, with the relations the view has.
+
+The build does not mark what the types refuse when the document is the same. An object written by hand, such as `{ type: "text", text: "Hello" }` for `text("Hello")` or `{ value: "done" }` for `fixed("done")`, gives the same document as the function, and is checked in the same way. Use the functions all the same: they are what this guide describes.
 
 ### Reporting what was in the way
 

@@ -61,7 +61,7 @@ npx --no-install vard-ui build interface.vard-ui.ts --service vard.json --out va
 
 `vard-ui.json` is the vard-ui/1 document. Commit it with the TypeScript file, and run `vard-ui build ... --check` in CI, so that the two never differ. `vard-ui types ... --check` does the same for `service.ts`.
 
-`vard-ui build` runs the file, and does not check its types. A wrong name that the editor marks is also found by the build, which checks every name against the service.
+Without `--out`, `vard-ui build` checks the interface and writes nothing. `vard-ui build` runs the file, and does not check its types. A wrong name that the editor marks is also found by the build, which checks every name against the service.
 
 ## 5. Make a mistake
 

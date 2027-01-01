@@ -18,7 +18,10 @@ Short reasons for choices that are easy to question, so that they are not made a
 - **Four places a value can come from:** `param`, `field`, `output` and `fixed`. There are no expressions, so a document can be read without running anything.
 - **`after`, and not `then`.** An object with a key named `then` looks like a promise to JavaScript, and to the tools that check it.
 - **Unknown keys follow along.** `compile` passes them on, so that the validator of the format rejects a misspelled `colums` instead of a screen quietly missing its columns. A list that is left out follows along in the same way, and the validator says that it is missing.
-- **`compile` refuses only what a document cannot hold:** two screens with one name, two components with one id, and something that is not a component where one must be. Everything else is for the validator, so that there is one place that decides what is right.
+- **`compile` refuses only what a document cannot hold:** two screens with one name, two components with one id, something that is not a component where one must be, and a key given twice. Everything else is for the validator, so that there is one place that decides what is right.
+- **A key that a function writes itself is refused, and not passed on.** `row_actions` beside `rowActions`, a `view` beside the view, or a `type`: the document can hold one of the two, and the validator would never see the other. The name of the document alone is refused too, so that there is one way to write a key. An unknown key is another matter, and still follows along.
+- **A component written by hand is accepted.** `{ type: "text", text: "Hello" }` is what `text("Hello")` gives, and `{ value: "x" }` is what `fixed("x")` gives. The document is the same, and the validator checks it the same, so nothing is lost and nothing gets past. Telling them apart would need a mark on every object that a function made, for no safer document.
+- **`vard-ui build` speaks the language, and `vard-ui check` the format.** The validator names keys as the document has them. The build knows both, and names `rowActions` and `show`, and leaves out `type` and `view`, which no one writes. Only messages change, and an error that says the same twice is told once. The document, the codes and the paths are those of the format.
 - **No key for mobile or desktop.** A mobile app is another client of the service, with a document of its own. How a screen fits a narrow window is for the renderer.
 - **No code, markup or CSS.** Choices about the look are few and have names. A document then shows the same in every renderer, and cannot carry a script.
 
@@ -26,6 +29,7 @@ Short reasons for choices that are easy to question, so that they are not made a
 
 - **No rendering here.** A renderer only needs the document, and should work the same however the document was written.
 - **Two dependencies:** vard-ui-format, and vard-format which it builds on.
+- **`vard-ui build` without `--out` only checks.** Writing an interface is a loop of building and reading errors, and it should not need a file to write to. `--check` compares with the file of `--out`, and without one there is nothing to compare.
 - **A command only takes its own options.** `vard-ui check` with `--out` is wrong use, and not an option that is passed by in silence. Someone who gave it expected it to do something.
 - **`vard-ui build` does not check types.** It runs the file as Node.js does, which leaves the types out. The validator checks every name against the service anyway, so the build is right without them, and the package needs no compiler where it is used.
 - **Every example in the documentation is compiled by the tests**, and the example interface must give exactly the document that is stored beside it.

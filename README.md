@@ -75,13 +75,13 @@ vard-ui check vard-ui.json --service vard.json
 | Option | For | Does |
 |---|---|---|
 | `--service <file>` | `build`, `check` | The vard/1 document of the service. Needed |
-| `--out <file>` | `types`, `build` | The file to write. Needed |
+| `--out <file>` | `types`, `build` | The file to write. Needed by `types`. Without it, `build` checks the interface and writes nothing |
 | `--client <name>` | `types` | Only the views and commands this client may use. Without it: those of every client |
-| `--check` | `types`, `build` | Writes nothing, and fails when the file is not up to date |
+| `--check` | `types`, `build` | Writes nothing, and fails when the file of `--out` is not up to date |
 | `--json` | `build`, `check` | Prints `{ valid, errors, warnings }` on stdout |
 | `-h`, `--help` | | Prints all of this |
 
-What is wrong is printed on stderr, as a code, a path into the document and a message. The codes are those of vard-ui/1, and `NOT_COMPILED` for what a document cannot hold: two screens or two components with one name, and something that is not a component where one must be. `vard-ui build` does not check the types of the TypeScript file: the editor does. Exit codes are 0 for fine, 1 for not valid or not up to date, and 2 for wrong use, such as an option the command does not take.
+What is wrong is printed on stderr, as a code, a path into the document and a message. The codes are those of vard-ui/1, and `NOT_COMPILED` for what a document cannot hold: two screens or two components with one name, something that is not a component where one must be, and a key that a function writes itself, such as `row_actions` for `rowActions`. `vard-ui build` names a key as the language writes it, and `vard-ui check` as the document has it. A TypeScript file that cannot be loaded is told with the file and the line, and the exit code 2. `vard-ui build` does not check the types of the TypeScript file: the editor does. Exit codes are 0 for fine, 1 for not valid or not up to date, and 2 for wrong use, such as an option the command does not take.
 
 ## Work on it
 
