@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The vard-ui command: an interface written in TypeScript in, a vard-ui/1 document out.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { validate as validateService } from "vard-format";
 import { type Diagnostic, validate } from "vard-ui-format";
@@ -13,21 +13,23 @@ const USAGE = `vard-ui: write a vard-ui/1 interface in TypeScript
 
   vard-ui types <vard.json> --out <service.ts> [--client <name>] [--check]
       Writes the names of the service, for the editor: interfaceFor<Service>(service).
-  vard-ui build <interface.vard-ui.ts> --service <vard.json> --out <vard-ui.json> [--check] [--json]
+  vard-ui build <interface.vard-ui.ts> --service <vard.json> [--out <vard-ui.json>] [--check] [--json]
       Compiles the interface, checks it against the service, and writes the document.
+      Without --out it only checks the interface, and writes nothing.
       It does not check the types of the TypeScript file. The editor and tsc do.
   vard-ui check <vard-ui.json> --service <vard.json> [--json]
       Checks a document against the service.
 
   --service <file>  The vard/1 document of the service.
-  --out <file>      The file to write.
+  --out <file>      The file to write. Only build can be without it.
   --client <name>   Only the views and commands that this client may use. Without it: all.
-  --check           Writes nothing, and fails if the file is not up to date.
+  --check           Writes nothing, and fails if the file of --out is not up to date.
   --json            Prints the result on stdout as JSON: { valid, errors, warnings }.
   -h, --help        Prints this text.
 
 What is wrong is printed as a code, a path and a message. The path leads into the document:
 /screens/<screen>/components/<id of the component>/<key>/<index>.
+build names a key as the language writes it, and check as the document has it.
 
 Exit codes: 0 = fine, 1 = not valid or not up to date, 2 = wrong use or a file that cannot be read.
 `;
@@ -45,6 +47,102 @@ const print = (d: Diagnostic) =>
   console.error(
     `${d.severity === "warning" ? "warning: " : ""}${d.code} ${d.path || "/"}\n  ${d.message}`,
   );
+
+/** The first place in the stack that is in a file of the writer: not this package, not Node.js. */
+function placeOf(err: unknown): string | undefined {
+  const own = dirname(fileURLToPath(import.meta.url)) + sep;
+  const stack = err instanceof Error && typeof err.stack === "string" ? err.stack : "";
+  for (const line of stack.split("\n")) {
+    const found = /(file:\/\/[^\s()]+?):(\d+)(?::(\d+))?\)?$/.exec(line.trim());
+    if (!found) continue;
+    let file: string;
+    try {
+      file = fileURLToPath(found[1]!);
+    } catch {
+      continue;
+    }
+    if (file.startsWith(own) || file.includes(`${sep}node_modules${sep}`)) continue;
+    return `${file}:${found[2]}${found[3] ? `:${found[3]}` : ""}`;
+  }
+  return undefined;
+}
+
+// The validator speaks the format, and the writer of an interface wrote the language. These are
+// the keys of the format that the language writes in another way, for each place they can stand:
+// another name, or nothing when a function sets the key itself.
+const COMPONENT: Record<string, Record<string, string | null>> = {
+  list: { type: null, view: null, row_actions: "rowActions" },
+  detail: { type: null, view: null },
+  form: { type: null, command: null },
+  action: { type: null, command: null },
+  group: { type: null, children: null },
+  text: { type: null, text: null },
+  link: { type: null, label: null, to: null },
+};
+const ELSEWHERE: [RegExp, Record<string, string | null>][] = [
+  [/^\/[^/]+$/, { format: null, service: null }],
+  [/^\/screens\/[^/]+\/[^/]+$/, { root: "show", components: null }],
+  [/\/options\/[^/]+$/, { view: null }],
+];
+const IN_COMPONENT = /^\/screens\/([^/]+)\/components\/([^/]+)\/[^/]+$/;
+const unescaped = (key: string) => key.replaceAll("~1", "/").replaceAll("~0", "~");
+
+/** How the language writes the keys of the format at this path. */
+function written(doc: any, path: string): Record<string, string | null> | undefined {
+  const inside = IN_COMPONENT.exec(path);
+  if (inside) {
+    const type = doc?.screens?.[unescaped(inside[1]!)]?.components?.[unescaped(inside[2]!)]?.type;
+    // Every component can be given an id, which the document has as its key.
+    return Object.hasOwn(COMPONENT, type) ? { id: "id", ...COMPONENT[type] } : undefined;
+  }
+  return ELSEWHERE.find(([place]) => place.test(path))?.[1];
+}
+
+const KEYS = /^"(.*)" is not part of the format here\. Use: (.*?)\.(?: Did you mean "(.*)"\?)?$/s;
+const ONE_SOURCE = "A value comes from exactly one of: param, field, output, value.";
+const BAD_NAME = /^"(.*)" is not a valid name here\./s;
+
+/**
+ * What the validator found, as build tells it: with the keys as the language writes them, and
+ * one error for one mistake. Only the messages change, and errors that say the same twice go.
+ */
+function spoken(found: Diagnostic[], doc: any): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const d of found) {
+    let message = d.message;
+    const keys = d.code === "UNKNOWN_KEY" ? KEYS.exec(message) : null;
+    const names = keys && written(doc, d.path);
+    if (keys && names) {
+      const name = (key: string) => (Object.hasOwn(names, key) ? names[key] : key);
+      const use = [
+        ...(names.id ? ["id"] : []),
+        ...keys[2]!.split(", ").map(name).filter(Boolean),
+      ].join(", ");
+      const close = keys[3] === undefined ? null : name(keys[3]);
+      message = `"${keys[1]}" cannot be written here. Use: ${use}.${close ? ` Did you mean "${close}"?` : ""}`;
+    }
+    if (d.code === "SCHEMA" && message === ONE_SOURCE) {
+      message =
+        "A value is written with param(...), field(...), output(...) or fixed(...), and fixed(...) needs a value.";
+    }
+    // compile leaves start out when there is no screen to start with. /screens says that.
+    if (d.code === "SCHEMA" && d.path === "" && message === '"start" is missing.') {
+      if (found.some((other) => other.path === "/screens")) continue;
+    }
+    // An id that is not a name is wrong where it is given, and again where a parent points at it.
+    const bad = d.code === "SCHEMA" ? BAD_NAME.exec(message) : null;
+    if (bad && !/\/components\/[^/]+$/.test(d.path)) {
+      const screen = /^\/screens\/[^/]+/.exec(d.path)?.[0];
+      const id = bad[1]!.replaceAll("~", "~0").replaceAll("/", "~1");
+      if (screen && found.some((other) => other.path === `${screen}/components/${id}`)) continue;
+    }
+    if (bad && /\/components\/[^/]+$/.test(d.path)) {
+      message = message.replace("is not a valid name here.", "is not a valid id of a component.");
+    }
+    out.push(message === d.message ? d : { ...d, message });
+  }
+  return out;
+}
 
 function readJson(path: string): any {
   try {
@@ -117,7 +215,6 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (!values.service) throw new Usage(`${action} needs --service.`);
-  if (action === "build" && !values.out) throw new Usage("build needs --out.");
   const service = readJson(values.service);
   let doc: unknown;
   if (action === "check") doc = readJson(file);
@@ -126,7 +223,9 @@ async function main(argv: string[]): Promise<number> {
     try {
       loaded = await import(pathToFileURL(resolve(file)).href);
     } catch (err: any) {
-      throw new Usage(`Cannot load ${file}: ${err.message}`);
+      // The message alone does not say where in the file it is.
+      const place = placeOf(err);
+      throw new Usage(`Cannot load ${file}: ${err.message}${place ? `\nat ${place}` : ""}`);
     }
     if (!loaded.default?.screens) {
       throw new Usage(
@@ -138,14 +237,26 @@ async function main(argv: string[]): Promise<number> {
     } catch (err: any) {
       // Two screens or two components with one name cannot be written as a document, so the
       // validator never sees them. With --json they have the same form as what it reports.
-      const error = { severity: "error", code: "NOT_COMPILED", path: "", message: err.message };
+      const error: Diagnostic = {
+        severity: "error",
+        code: "NOT_COMPILED",
+        path: typeof err.path === "string" ? err.path : "",
+        message: err.message,
+      };
       if (values.json)
         console.log(JSON.stringify({ valid: false, errors: [error], warnings: [] }, null, 2));
-      else console.error(err.message);
+      else {
+        print(error);
+        console.error("\n1 error(s). Nothing was written.");
+      }
       return 1;
     }
   }
-  const result = validate(doc, service);
+  let result = validate(doc, service);
+  if (action === "build") {
+    const errors = spoken(result.errors, doc);
+    result = { ...result, errors, warnings: spoken(result.warnings, doc) };
+  }
   if (values.json) console.log(JSON.stringify(result, null, 2));
   else for (const d of [...result.errors, ...result.warnings]) print(d);
   if (!result.valid) {
@@ -156,6 +267,10 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
   if (action === "check") return 0;
+  if (!values.out) {
+    console.error("Valid. Nothing was written: there is no --out.");
+    return 0;
+  }
   return write(values.out!, `${JSON.stringify(doc, null, 2)}\n`, values.check === true);
 }
 

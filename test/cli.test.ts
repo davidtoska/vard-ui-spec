@@ -75,7 +75,13 @@ test("two screens with one name are reported in the same form as the rest", () =
   writeFileSync(join(dir, "twice.vard-ui.ts"), source);
   const args = ["build", "twice.vard-ui.ts", "--service", "vard.json", "--out", "twice.json"];
   const plain = run(...args);
-  assert.deepEqual([plain.code, plain.err], [1, 'There are two screens named "projects".\n']);
+  assert.deepEqual(
+    [plain.code, plain.err],
+    [
+      1,
+      'NOT_COMPILED /screens/projects\n  There are two screens named "projects".\n\n1 error(s). Nothing was written.\n',
+    ],
+  );
   const result = run(...args, "--json");
   assert.equal(result.code, 1);
   assert.deepEqual(JSON.parse(result.out), {
@@ -84,7 +90,7 @@ test("two screens with one name are reported in the same form as the rest", () =
       {
         severity: "error",
         code: "NOT_COMPILED",
-        path: "",
+        path: "/screens/projects",
         message: 'There are two screens named "projects".',
       },
     ],
@@ -149,7 +155,6 @@ test("wrong use gives 2, and says how", () => {
     ["build"],
     ["publish", "x"],
     ["build", "interface.vard-ui.ts"],
-    ["build", "interface.vard-ui.ts", "--service", "vard.json"],
     ["check", "vard-ui.json"],
     ["types", "vard.json"],
     ["check", "nothing.json", "--service", "vard.json"],
@@ -370,6 +375,160 @@ test("filters, rows and confirm are built, and what is wrong in them is told whe
   assert.equal(broken.code, 1);
   assert.match(
     broken.err,
-    /^In the screen "order", an item of children of the group is not a component, but an object without a type\. /,
+    /^NOT_COMPILED \/screens\/order\n {2}In the screen "order", an item of children of the group is not a component, but an object without a type\. /,
+  );
+});
+
+test("build without --out checks the interface, and writes nothing", () => {
+  const args = ["build", "interface.vard-ui.ts", "--service", "vard.json"];
+  const told = "Valid. Nothing was written: there is no --out.\n";
+  assert.deepEqual(run(...args), { code: 0, out: "", err: told });
+  assert.deepEqual(run(...args, "--check"), { code: 0, out: "", err: told });
+  const json = run(...args, "--json");
+  assert.deepEqual([json.code, json.err], [0, told]);
+  assert.deepEqual(JSON.parse(json.out), { valid: true, errors: [], warnings: [] });
+  // What is wrong is told as with --out.
+  const wrong = run("build", "wrong.vard-ui.ts", "--service", "vard.json", "--json");
+  assert.equal(wrong.code, 1);
+  assert.deepEqual(
+    JSON.parse(wrong.out).errors.map((e: { code: string }) => e.code),
+    ["UNKNOWN_FIELD"],
+  );
+});
+
+// One small interface for each mistake, and all that the writer is told.
+const small = (screens: string, more = "") => `
+import { field, fixed, group, interfaceFor, link, param, screen, text } from "vard-ui-spec";
+import { type Service, service } from "./service.ts";
+
+const ui = interfaceFor<Service>(service);
+
+export default ui.define({
+  interface: { id: "small", name: "Small", version: "1.0.0" },
+  client: "web",${more}
+  screens: [${screens}],
+} as never);
+`;
+const told = (source: string, ...more: string[]) => {
+  writeFileSync(join(dir, "small.vard-ui.ts"), source);
+  return run("build", "small.vard-ui.ts", "--service", "vard.json", ...more);
+};
+const failed = (text: string, count = 1) => [
+  1,
+  `${text}\n${count} error(s). Nothing was written.\n`,
+];
+
+test("a key written as the document has it is refused, with what to write", () => {
+  const list = (keys: string) =>
+    small(
+      `screen("projects", { title: "P", show: ui.list("project.list", { columns: ["name"], ${keys} }) })`,
+    );
+  const refused = `NOT_COMPILED /screens/projects/components/project_list_list\n  In the screen "projects": The list of "project.list" was given the key "row_actions". Write rowActions.\n`;
+  const to = '{ screen: "projects" }';
+  for (const keys of [
+    "row_actions: []",
+    `rowActions: [link("a", ${to})], row_actions: [link("b", ${to})]`,
+  ]) {
+    const result = told(list(keys));
+    assert.deepEqual([result.code, result.err], failed(refused), keys);
+  }
+  const json = told(list("row_actions: []"), "--json");
+  assert.equal(json.code, 1);
+  assert.deepEqual(JSON.parse(json.out).errors, [
+    {
+      severity: "error",
+      code: "NOT_COMPILED",
+      path: "/screens/projects/components/project_list_list",
+      message:
+        'In the screen "projects": The list of "project.list" was given the key "row_actions". Write rowActions.',
+    },
+  ]);
+  // The name of the language builds.
+  assert.equal(told(list(`rowActions: [link("a", ${to})]`)).code, 0);
+});
+
+test("build names the keys as the language writes them, and check as the document has them", () => {
+  const one = (show: string, more = "") =>
+    small(`screen("projects", { title: "P", show: ${show} })`, more);
+  const list = "/screens/projects/components/project_list_list";
+  const mistakes: [string, string, number?][] = [
+    [
+      one('ui.list("project.list", { colums: ["name"] })'),
+      `SCHEMA ${list}\n  "columns" is missing.\nUNKNOWN_KEY ${list}/colums\n  "colums" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty. Did you mean "columns"?\n`,
+      2,
+    ],
+    [
+      one('ui.list("project.list", { columns: ["name"], row_action: [] })'),
+      `UNKNOWN_KEY ${list}/row_action\n  "row_action" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty. Did you mean "rowActions"?\n`,
+    ],
+    [
+      one('text("a", { tones: "muted" })'),
+      'UNKNOWN_KEY /screens/projects/components/text/tones\n  "tones" cannot be written here. Use: id, tone. Did you mean "tone"?\n',
+    ],
+    [
+      one('text("a"), titel: "x"'),
+      'UNKNOWN_KEY /screens/projects/titel\n  "titel" cannot be written here. Use: title, params, show.\n',
+    ],
+    [
+      one('text("a")', '\n  colour: "red",'),
+      'UNKNOWN_KEY /colour\n  "colour" cannot be written here. Use: interface, client, languages, start, navigation, enums, screens.\n',
+    ],
+    [
+      one(
+        'ui.form("task.create", { fields: ["title", { input: "assignee_id", options: { ...ui.options("user.list", { value: "id", label: "name" }), labl: "name" } }], values: { project_id: fixed("x") } })',
+      ),
+      'UNKNOWN_KEY /screens/projects/components/task_create_form/fields/1/options/labl\n  "labl" cannot be written here. Use: params, value, label. Did you mean "label"?\n',
+    ],
+    // fixed() without a value: the writer wrote no key named value.
+    [
+      one('ui.list("task.list", { columns: ["title"], params: { project_id: fixed(undefined) } })'),
+      "SCHEMA /screens/projects/components/task_list_list/params/project_id\n  A value is written with param(...), field(...), output(...) or fixed(...), and fixed(...) needs a value.\n",
+    ],
+    // One mistake, one error: not one more for the place that points at the id.
+    [
+      one('group([text("a", { id: "my id!" })])'),
+      'SCHEMA /screens/projects/components/my id!\n  "my id!" is not a valid id of a component. Use snake_case with at most 60 characters, such as task_list.\n',
+    ],
+    [
+      one('text("a", { id: "my id!" })'),
+      'SCHEMA /screens/projects/components/my id!\n  "my id!" is not a valid id of a component. Use snake_case with at most 60 characters, such as task_list.\n',
+    ],
+    // No screens: start may be left out, so nothing is said about it.
+    [small(""), "SCHEMA /screens\n  Must not be empty.\n"],
+  ];
+  for (const [source, text, count] of mistakes) {
+    const result = told(source);
+    assert.deepEqual([result.code, result.err], failed(text, count), source);
+  }
+  // check reads a document, and says what the document has.
+  const doc = JSON.parse(read("vard-ui.json"));
+  doc.screens.projects.components.project_list_list.colums = [];
+  writeFileSync(join(dir, "keys.json"), JSON.stringify(doc));
+  const checked = run("check", "keys.json", "--service", "vard.json");
+  assert.equal(checked.code, 1);
+  assert.ok(
+    checked.err.includes(
+      '"colums" is not part of the format here. Use: type, view, params, filters, columns, sort, layout, density, open, row_actions, empty.',
+    ),
+  );
+});
+
+test("a file that cannot be loaded is told with the place in it", () => {
+  const source = small('screen("projects", { title: "P", show: text("a") })');
+  const place = (line: string) => `\nat ${join(dir, "small.vard-ui.ts")}:${line}\n`;
+  // A comma is missing after the client.
+  const comma = told(source.replace('client: "web",', 'client: "web"'));
+  assert.equal(comma.code, 2);
+  assert.match(comma.err, /^Cannot load small\.vard-ui\.ts: /);
+  assert.ok(comma.err.endsWith(place("10")), comma.err);
+  const name = told(source.replace("ui.define(", "uii.define("));
+  assert.deepEqual(
+    [name.code, name.err],
+    [2, `Cannot load small.vard-ui.ts: uii is not defined${place("7:16")}`],
+  );
+  const thrown = told(source.replace("const ui =", 'throw new Error("No.");\nconst ui ='));
+  assert.deepEqual(
+    [thrown.code, thrown.err],
+    [2, `Cannot load small.vard-ui.ts: No.${place("5:7")}`],
   );
 });
