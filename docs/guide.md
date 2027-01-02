@@ -139,6 +139,7 @@ The rows of a view.
 
 ```ts
 ui.list("task.list", {
+  title: "Tasks",
   params: { project_id: param("project_id") },
   filters: [{ param: "status", label: "Show", initial: fixed("todo") }],
   columns: ["title", "status", { field: "assignee.name", label: "Assignee" }],
@@ -156,7 +157,8 @@ ui.list("task.list", {
 });
 ```
 
-- `params` gives values to params of the view. Every param the view needs must have one, or be a [filter](#filters) that starts with a value.
+- `title` is a [heading](#headings) above the list and its filters. It is there also when the list has no rows.
+- `params` gives values to params of the view. Every param the view needs must have one, or be a [filter](#filters).
 - `filters` are the params the user may set. A param is in `params` or in `filters`, never in both.
 - `columns` are fields the view returns. `assignee.name` is a field of a row the view brings along. Rows of a relation to many, such as the lines of an order, are not fields of the row: a detail shows them with [`rows`](#rows).
 - `sort` is the order the list asks the view for. It is fixed: it is not a list of columns the user can sort by. It can only name fields in the `sort_by` of the view. A renderer may let the user sort by the other fields in `sort_by`, and a document cannot ask for that or stop it.
@@ -189,6 +191,7 @@ ui.list("task.list", {
 |---|---|
 | `param` | The param of the view |
 | `label` | A text. Without it the label is made from the name: `Project id` |
+| `help` | A text that explains the filter, as on a form field |
 | `initial` | The value the filter starts with: `param(...)` of the screen, `me`, `today` or `fixed(...)`. Never `field(...)` or `output(...)`: a filter is there before any row and any command |
 | `options` | Lets the user choose among the rows of a view, made by `ui.options` as for a form field. `value` must have the type of the param |
 
@@ -197,9 +200,36 @@ ui.list("task.list", {
 - A filter the user left empty is not sent, unless its param has a `default` in the service. A filter with `initial` is sent from the first request.
 - A filter for a param with a `default` in the service starts with that default, when it has no `initial`. It cannot be emptied, with or without `initial`, unless the param may be `null`. An empty one is then sent as `null`, and never left out, since the service would filter by the default. When the param may not be `null`, and an `initial` that is `null` leaves the filter empty, the view is not asked until the user fills it in.
 - The filters are as the user left them when the user comes back to the screen.
-- A param the view needs can be a filter only when it has `initial`. The user can change such a filter, and cannot empty it. Here the list starts with the project the screen was opened with, and the user may choose another.
+- A param the view needs can be a filter, with or without `initial`. With it, the list starts with that value: here with the project the screen was opened with, and the user may choose another. Without it, [the list waits](#a-list-that-waits-for-the-user).
 - A `uuid` param needs `options`, or the user would have to type the id. The validator warns with `NO_OPTIONS`, and names the views that have the rows when the service says what the param refers to.
-- A filter has no `help`, and cannot depend on another filter.
+- A filter cannot depend on another filter.
+- A `date` is chosen as a whole day, and there is no filter for a month. Give the view two params, from and to, and say in `help` what to choose. Or store the month as a text, such as `2027-01`.
+
+### A list that waits for the user
+
+A filter for a param the view needs can start empty. The list then waits for the user, and nothing is asked of the service:
+
+```ts
+ui.list("task.list", {
+  title: "Tasks of a project",
+  filters: [
+    {
+      param: "project_id",
+      label: "Project",
+      help: "Choose a project to see its tasks.",
+      options: ui.options("project.list", { value: "id", label: "name" }),
+    },
+    "status",
+  ],
+  columns: ["title", "status"],
+});
+```
+
+- Until every filter that the view needs has a value, the list shows its `title`, all its filters, and a sentence that names what to choose. The sentence is the renderer's own. There are no rows, no `empty` and no error.
+- When the user empties such a filter later, the rows are taken away, and the sentence is back.
+- The renderer never chooses for the user, also when there is only one choice. Give the filter `initial` when the list should start with something.
+- So a search for what is free from one time to another is a view that needs both params, and a list with both as filters. The params need not be optional in the service for the sake of the screen.
+- A detail has no filters, and never waits. Everything its view needs is in `params`.
 
 ## detail
 
@@ -207,6 +237,7 @@ The first row of a view, with a label for each field. It needs a view that a par
 
 ```ts
 ui.detail("task.get", {
+  title: "The task",
   params: { task_id: param("task_id") },
   fields: ["title", "status", { field: "assignee.name", label: "Assignee" }],
   actions: [
@@ -222,7 +253,7 @@ ui.detail("task.get", {
 });
 ```
 
-`actions` are forms, actions and links shown with the row. They can read it with `field(...)`.
+`title` is a [heading](#headings) above the fields. `actions` are forms, actions and links shown with the row. They can read it with `field(...)`.
 
 ### rows
 
@@ -389,6 +420,12 @@ link("All projects", { screen: "projects" }, { icon: "back" });
 
 A group shows its children as a `stack` (default), in `columns`, or as `tabs`. A tab is a group with a `title`.
 
+### Headings
+
+A list, a detail, a form, an item of `rows` and a group can have a `title`, which is shown as a heading. One list needs no group around it to get a heading. Use the `title` of a group for a heading over several components.
+
+The level of a heading is not written. The title of the screen is the first level, and a component with a title is one level below the nearest title it is inside. The title of a tab only names the tab.
+
 `tone` of a text is `"normal"` (default), `"muted"` or `"warning"`. There are no other values. `"danger"` is a value of `emphasis`, and not of `tone`.
 
 The icons are `add`, `archive`, `back`, `calendar`, `check`, `close`, `delete`, `download`, `edit`, `file`, `filter`, `folder`, `forward`, `home`, `info`, `link`, `list`, `lock`, `mail`, `more`, `phone`, `refresh`, `search`, `settings`, `star`, `time`, `upload`, `user`, `users` and `warning`.
@@ -415,6 +452,7 @@ These are not in the language, and not in the format. Do not look for a way arou
 | A value for now, for another day than today, or for the role of the user | A `default` in the service covers the first two, and the third is for the service to use. See [values](#values) |
 | A count or a sum | The view has it, as `totals` in the service. See [reports and totals](#reports-and-totals) |
 | A title with a value in it | Put a detail under the title |
+| A month as a way to show or choose a date | Use two params, from and to, or store a text. See [filters](#filters) |
 | Actions on the `rows` of a detail | Use a list with a view of its own |
 | An option of a choice set, named by its key | It can be archived. Use an enum in the service when a screen depends on the value |
 | Options that depend on another field, a param of a screen that is a `decimal`, the output of a command on the screen, files shown as pictures | Not yet: they may come in a later version. Say that you needed it, as described in [Reporting what was in the way](#reporting-what-was-in-the-way) |
@@ -432,7 +470,8 @@ These are not in the language, and not in the format. Do not look for a way arou
 | A screen with params in `navigation` | `MISSING_PARAM` | Lead to it from a row or a link |
 | A `uuid` input as a plain field, or a `uuid` param as a plain filter | The warning `NO_OPTIONS` | Give it `options`. An input can instead get a value in `values`, and a param in `params` |
 | A fixed value of the wrong type, such as `fixed("1")` for an `int` | `WRONG_VALUE` | `fixed(1)` |
-| A param the view needs, in `filters` without `initial` | `MISSING_PARAM` | Give it a value in `params`, or give the filter `initial` |
+| A param the view needs, in neither `params` nor `filters` | `MISSING_PARAM` | Give it a value in `params`, or make it a [filter](#filters) that the user fills in |
+| `filters` on a detail | `UNKNOWN_KEY`: only a list has filters | Give the values in `params`, or use a list |
 | `today` with a service that has no `time_zone` | `UNKNOWN_VARIABLE`, with what to add to the service | Add `time_zone` to the service, such as `"Europe/Oslo"`. Ask a person first |
 | `me()` or `today()` | `vard-ui build` stops with `Cannot load ...: me is not a function` | `me` and `today`, without parentheses |
 | `roles`, `hidden` or another key about access | `UNKNOWN_KEY`: there is nothing to write | Leave it out. The screens follow the service |

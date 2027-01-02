@@ -37,6 +37,8 @@ shop.detail("product.sales", { fields: ["name"], rows: [{ relation: "lines", col
 ui.list("task.due", { columns: ["title"], filters: [{ param: "assignee_id", initial: me }, { param: "due_by", initial: today }] });
 ui.list("task.summary", { columns: ["status", "tasks", "total_cost"], sort: ["status"] });
 ui.list("project.list", { columns: ["name", "tasks.count"] });
+ui.list("task.list", { title: { en: "Tasks" }, columns: ["title"], filters: [{ param: "project_id", help: "Choose one." }, { param: "status", help: { en: "Or all." } }] });
+ui.detail("task.get", { title: "The task", fields: ["title"] });
 ui.choiceSet("label");
 ui.choiceSet("label", { id: "labels" });
 // Without the names of a service, every name is accepted.
@@ -62,8 +64,12 @@ ui.list("task.list", { columns: ["title"], filters: ["title"] });
 ui.list("task.list", { columns: ["title"], filters: [{ param: "title", label: "Title" }] });
 // @ts-expect-error: a filter without its param
 ui.list("task.list", { columns: ["title"], filters: [{ label: "Status" }] });
-// @ts-expect-error: a filter has no help, as a form field has
-ui.list("task.list", { columns: ["title"], filters: [{ param: "status", help: "Choose one." }] });
+// @ts-expect-error: a help that is not a text
+ui.list("task.list", { columns: ["title"], filters: [{ param: "status", help: true }] });
+// @ts-expect-error: a title that is not a text
+ui.list("task.list", { columns: ["title"], title: 1 });
+// @ts-expect-error: a detail has no filters
+ui.detail("task.get", { fields: ["title"], filters: ["task_id"] });
 // @ts-expect-error: options that were not made by ui.options
 shop.list("order.list", { columns: ["number"], filters: [{ param: "customer_id", options: "customer.list" }] });
 // @ts-expect-error: options from a view the service does not have

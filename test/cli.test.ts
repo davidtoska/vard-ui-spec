@@ -337,7 +337,7 @@ test("filters, rows and confirm are built, and what is wrong in them is told whe
     assert.equal(existsSync(join(dir, "orders-ui.json")), false);
   }
 
-  // A view with a param it needs, as a list: the filter must start with a value.
+  // A view with a param it needs, as a list: the filter can start empty, or with a value.
   const needed = ORDERS.replace('ui.detail("order.get", {', 'ui.list("order.get", {')
     .replace(
       'fields: ["number", "customer.name"],\n          rows',
@@ -348,17 +348,22 @@ test("filters, rows and confirm are built, and what is wrong in them is told whe
     const from = 'params: { order_id: param("order_id") },';
     return built(needed.replace(from, `filters: [${filter}],`), "--json");
   };
-  const empty = JSON.parse(withColumns('"order_id"').out);
-  assert.deepEqual(empty.errors, [
+  const without = JSON.parse(withColumns("").out);
+  assert.deepEqual(without.errors, [
     {
       severity: "error",
       code: "MISSING_PARAM",
-      path: "/screens/order/components/order_get_list/filters/0",
+      path: "/screens/order/components/order_get_list",
       message:
-        'The view needs "order_id", and a filter can be left empty. Give it a value in params, or give the filter initial.',
+        'The view needs the param "order_id". Give it a value in params, or make it a filter that the user fills in.',
     },
   ]);
-  // With a first value it is valid, and the warning says what the user would have to do.
+  const choose =
+    '{ param: "order_id", help: "Choose one.", options: ui.options("order.list", { value: "id", label: "number" }) }';
+  const empty = withColumns(choose);
+  assert.equal(empty.code, 0);
+  assert.deepEqual(JSON.parse(empty.out), { valid: true, errors: [], warnings: [] });
+  // Without options the warning says what the user would have to do.
   const started = withColumns('{ param: "order_id", initial: param("order_id") }');
   assert.equal(started.code, 0);
   assert.deepEqual(JSON.parse(started.out), {
@@ -463,12 +468,12 @@ test("build names the keys as the language writes them, and check as the documen
   const mistakes: [string, string, number?][] = [
     [
       one('ui.list("project.list", { colums: ["name"] })'),
-      `SCHEMA ${list}\n  "columns" is missing.\nUNKNOWN_KEY ${list}/colums\n  "colums" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty. Did you mean "columns"?\n`,
+      `SCHEMA ${list}\n  "columns" is missing.\nUNKNOWN_KEY ${list}/colums\n  "colums" cannot be written here. Use: id, params, title, filters, columns, sort, layout, density, open, rowActions, empty. Did you mean "columns"?\n`,
       2,
     ],
     [
       one('ui.list("project.list", { columns: ["name"], row_action: [] })'),
-      `UNKNOWN_KEY ${list}/row_action\n  "row_action" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty. Did you mean "rowActions"?\n`,
+      `UNKNOWN_KEY ${list}/row_action\n  "row_action" cannot be written here. Use: id, params, title, filters, columns, sort, layout, density, open, rowActions, empty. Did you mean "rowActions"?\n`,
     ],
     [
       one('text("a", { tones: "muted" })'),
@@ -532,7 +537,7 @@ test("build names the keys as the language writes them, and check as the documen
     // A component written by hand has the keys of the document, and is told those.
     [
       one('{ type: "list", view: "project.list", columns: [{ field: "name" }], rowActions: [] }'),
-      `UNKNOWN_KEY ${list}/rowActions\n  "rowActions" is not part of the format here. Use: type, view, params, filters, columns, sort, layout, density, open, row_actions, empty. Did you mean "row_actions"?\n`,
+      `UNKNOWN_KEY ${list}/rowActions\n  "rowActions" is not part of the format here. Use: type, view, params, title, filters, columns, sort, layout, density, open, row_actions, empty. Did you mean "row_actions"?\n`,
     ],
     // No screens: start may be left out, so nothing is said about it.
     [small(""), "SCHEMA /screens\n  Must not be empty.\n"],
@@ -549,7 +554,7 @@ test("build names the keys as the language writes them, and check as the documen
   assert.equal(checked.code, 1);
   assert.ok(
     checked.err.includes(
-      '"colums" is not part of the format here. Use: type, view, params, filters, columns, sort, layout, density, open, row_actions, empty.',
+      '"colums" is not part of the format here. Use: type, view, params, title, filters, columns, sort, layout, density, open, row_actions, empty.',
     ),
   );
 });

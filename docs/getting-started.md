@@ -69,14 +69,14 @@ Take `params` out of the second list, and build again:
 
 ```
 MISSING_PARAM /screens/project/components/task_list_list
-  The view needs the param "project_id". Give it a value in params, or make it a filter with initial.
+  The view needs the param "project_id". Give it a value in params, or make it a filter that the user fills in.
 
 1 error(s). Nothing was written.
 ```
 
 The code is from the [rules of vard-ui/1](https://github.com/davidtoska/vard-ui-format/blob/main/spec/4-rules.md). The path says where: the screen `project`, the component `task_list_list`, which is the list of `task.list`. A longer path goes on into the component: `/filters/0` is its first filter.
 
-The message names both ways out. The second is a [filter](guide.md#filters) that starts with a value, which the user can change. Put `params` back for now.
+The message names both ways out. The second is a [filter](guide.md#filters): the list then waits until the user has chosen a project. Put `params` back for now.
 
 ## 6. Change the service
 

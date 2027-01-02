@@ -41,6 +41,7 @@ export type Shown<Field extends string = string> = Field | {
 export interface Filter<Param extends string = string> {
     param: Param;
     label?: Text;
+    help?: Text;
     initial?: Value;
     options?: Options;
 }
@@ -54,6 +55,7 @@ export type Rows<Relations extends Record<string, string> = Record<string, strin
 }[keyof Relations & string];
 export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
     id?: string;
+    title?: Text;
     columns: Shown<S["views"][V]["fields"]>[];
     params?: Values<S["views"][V]["params"]>;
     filters?: (S["views"][V]["params"] | Filter<S["views"][V]["params"]>)[];
@@ -69,6 +71,7 @@ export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
 }
 export interface DetailInput<S extends ServiceNames, V extends ViewName<S>> {
     id?: string;
+    title?: Text;
     fields: Shown<S["views"][V]["fields"]>[];
     params?: Values<S["views"][V]["params"]>;
     rows?: Rows<S["views"][V]["relations"]>[];

@@ -44,7 +44,7 @@ export default ui.define({
 });
 ```
 
-`service.ts` is written by `vard-ui types` from the vard/1 document. With it, the editor suggests `"task.list"`, its fields and its params, and marks a name that does not exist. A filter can also have a label, a value to start with and rows to choose from, and a detail can show the rows its view brings along, such as the lines of an order. See [the guide](docs/guide.md). The form does not say that `title` is a text of at most 200 characters: the command says that.
+`service.ts` is written by `vard-ui types` from the vard/1 document. With it, the editor suggests `"task.list"`, its fields and its params, and marks a name that does not exist. A filter can also have a label, a help text, a value to start with and rows to choose from, and a detail can show the rows its view brings along, such as the lines of an order. See [the guide](docs/guide.md). The form does not say that `title` is a text of at most 200 characters: the command says that.
 
 ## Made to be written by people and by AI
 

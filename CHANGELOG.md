@@ -17,6 +17,9 @@ What twenty applications needed and an interface could not say, and what the fir
 | `errors: { TaskDone: { en: "...", nb: "..." } }` in `ui.define` | What the user reads when a command stops with a code it declares. The editor knows the codes |
 | `interface: { name: { en: "Tasks", nb: "Oppgaver" } }` | The name is a text, as a title is. A string means what it did |
 | `label: ["sku", "name"]` in `ui.options` | Two or three fields that are shown after each other. Each is checked against the fields of the view |
+| `title` in `ui.list` and `ui.detail` | A heading above it. A group with a title works as before |
+| `help` on a filter | A text that explains it, as on a form field |
+| A filter without `initial`, for a param the view needs | The list waits for the user, and shows what to choose. Before, it was `MISSING_PARAM` |
 
 - **Totals are fields.** The totals of a view, and those of an include with empty `fields`, such as `tasks.count`, are among the `fields` in `service.ts`. Groups that an include gives are in `relations`, with their totals.
 - **Who can use what is not written.** Every button is written, in one interface, and the screens leave out what the service would refuse. `roles`, `hidden` and other guesses are told so.
@@ -28,7 +31,7 @@ What twenty applications needed and an interface could not say, and what the fir
 
 - **`vard-ui build` without `--out` checks the interface, and writes nothing.** `vard-ui build interface.vard-ui.ts --service vard.json --json` is the command of the guide, and it answered `build needs --out.` With a valid interface it says `Valid. Nothing was written: there is no --out.` on stderr, and the exit code is 0. `--check` compares with the file of `--out`, so `--check` without `--out` is wrong use: `build --check needs --out.`, with the exit code 2.
 - **A file that cannot be loaded is told with the place.** A missing comma, or a name that is not defined, gave `Cannot load interface.vard-ui.ts: bookz is not defined`. Under it is now `at`, the file and the line, also when the path has a parenthesis. The exit code is 2, as before.
-- **`vard-ui build` names a key as the language writes it.** `"colums" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty.` Before, the list had `type`, `view` and `row_actions`, which no one writes. A screen is told `show`, and not `root` and `components`. `vard-ui check` reads a document, and names what the document has. So does `vard-ui build` for a key of the language in a component written by hand: `rowActions` in `{ type: "list", ... }` is told `row_actions`.
+- **`vard-ui build` names a key as the language writes it.** `"colums" cannot be written here. Use: id, params, title, filters, columns, sort, layout, density, open, rowActions, empty.` Before, the list had `type`, `view` and `row_actions`, which no one writes. A screen is told `show`, and not `root` and `components`. `vard-ui check` reads a document, and names what the document has. So does `vard-ui build` for a key of the language in a component written by hand: `rowActions` in `{ type: "list", ... }` is told `row_actions`.
 - `fixed(undefined)` is told `A value is written with param(...), field(...), output(...), me, today or fixed(...), and fixed(...) needs a value.` Before, it named a key `value`.
 - A variable that does not exist, in a value written by hand, is told `Write me for who is signed in, or today for the day.`
 - An `id` that is not a name gives one error, at the component. Before, there was one more at the place that points at it. A name that is wrong at another place, such as a param of the screen, is still told, also when it is the same as the id. No screens gives one error too, and nothing about `start`.
@@ -41,7 +44,7 @@ What twenty applications needed and an interface could not say, and what the fir
 
 ### The documentation
 
-- New in the guide: what the user can use, texts for errors, `me` and `today`, reports and totals, `choiceSet`, labels of several fields, and what is sent for an empty field, an empty filter, a list and a default. The table of what cannot be written says what to do instead.
+- New in the guide: headings, a list that waits for the user, what to do instead of a month, what the user can use, texts for errors, `me` and `today`, reports and totals, `choiceSet`, labels of several fields, and what is sent for an empty field, an empty filter, a list and a default. The table of what cannot be written says what to do instead.
 - The example has a list of what is due today for the user who is signed in, a report, a number for each project, a screen for the labels, and texts for two errors. Its service has a time zone, start options, totals and two errors with a `when`, and its inputs and params say what they refer to with `f.ref`.
 - The guide has the command that checks without writing, and a table of what the editor checks and what only the build checks: the names in `field(...)`, `param(...)` and `output(...)`, the types of values, and every name of a screen are for the build.
 - It says that `MISSING_TEXT` is an error, and names `UNREACHABLE_SCREEN`.

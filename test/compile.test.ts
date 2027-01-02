@@ -257,18 +257,74 @@ test("a filter that is wrong is found where it is written", () => {
   assert.deepEqual(codes(list([{ param: "customer_id", options: names }])), [
     "WRONG_TYPE /filters/0/options/value",
   ]);
-  // A filter has what a form field has, except `help`.
-  assert.deepEqual(codes(list([{ param: "since", help: "Choose a day." }])), [
-    "UNKNOWN_KEY /filters/0/help",
+  // The help of a filter is a text like the others, and a key beside it is still unknown.
+  assert.deepEqual(codes(list([{ param: "since", help: { nb: "Velg en dag." } }])), [
+    "UNKNOWN_LANGUAGE /filters/0/help/nb",
+    "MISSING_TEXT /filters/0/help",
   ]);
-  // A param the view needs, as a filter that can be left empty.
-  assert.deepEqual(found(shop.list("order.get", { columns: ["number"], filters: ["order_id"] })), [
+  assert.deepEqual(codes(list([{ param: "since", helps: "Choose a day." }])), [
+    "UNKNOWN_KEY /filters/0/helps",
+  ]);
+  // A param the view needs, in neither params nor filters.
+  assert.deepEqual(found(shop.list("order.get", { columns: ["number"] })), [
     [
       "MISSING_PARAM",
-      "/filters/0",
-      'The view needs "order_id", and a filter can be left empty. Give it a value in params, or give the filter initial.',
+      "",
+      'The view needs the param "order_id". Give it a value in params, or make it a filter that the user fills in.',
     ],
   ]);
+});
+
+test("a param the view needs can be a filter that starts empty, in a list", () => {
+  const options = shop.options("order.list", { value: "id", label: "number" });
+  const filter = { param: "order_id", help: { en: "Choose an order." }, options } as const;
+  const show = shop.list("order.get", { columns: ["number"], filters: [filter] });
+  assert.deepEqual(found(show), []);
+  assert.deepEqual(components(order(show), "order").order_get_list.filters, [filter]);
+  // A name alone is enough for the list to be valid. The warning is about typing an id.
+  assert.deepEqual(
+    found(shop.list("order.get", { columns: ["number"], filters: ["order_id"] })).map(
+      ([code, path]) => `${code} ${path}`,
+    ),
+    ["NO_OPTIONS /filters/0"],
+  );
+  // A detail has no filters, and never waits.
+  const codes = found(shop.detail("order.get", { fields: ["number"], filters: [filter] } as never));
+  assert.deepEqual(codes, [
+    [
+      "UNKNOWN_KEY",
+      "/filters",
+      '"filters" is not part of the format here. Only a list has filters. Anything else gets its values from params, such as a param of the screen.',
+    ],
+  ]);
+});
+
+test("a list and a detail have a title, which is a text", () => {
+  const title = { en: "Orders" };
+  const params = { order_id: param("order_id") };
+  const both = (given: typeof title | Record<string, string>) =>
+    group([
+      shop.list("order.list", { title: given as typeof title, columns: ["number"] }),
+      shop.detail("order.get", { title: given as typeof title, params, fields: ["number"] }),
+    ]);
+  const doc = components(order(both(title)), "order");
+  assert.deepEqual(doc.order_list_list, {
+    type: "list",
+    view: "order.list",
+    title,
+    columns: [{ field: "number" }],
+  });
+  assert.deepEqual(doc.order_get_detail.title, title);
+  assert.deepEqual(found(both(title)), []);
+  assert.deepEqual(
+    found(both({ nb: "Ordrer" })).map(([code, path]) => `${code} ${path}`),
+    [
+      "UNKNOWN_LANGUAGE /title/nb",
+      "MISSING_TEXT /title",
+      "UNKNOWN_LANGUAGE /title/nb",
+      "MISSING_TEXT /title",
+    ],
+  );
 });
 
 test("rows of a detail have their columns written out, and are checked against the relation", () => {

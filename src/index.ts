@@ -60,7 +60,12 @@ export interface Filter<Param extends string = string> {
   param: Param;
   /** Without it, the label is made from the name. */
   label?: Text;
-  /** The value the filter starts with: `param(...)`, `me`, `today` or `fixed(...)`. There is no row to read. */
+  /** A text that explains the filter. */
+  help?: Text;
+  /**
+   * The value the filter starts with: `param(...)`, `me`, `today` or `fixed(...)`. There is no row to
+   * read. Without it, a list whose view needs the param waits until the user gives a value.
+   */
   initial?: Value;
   /** Rows to choose from, instead of typing a value. */
   options?: Options;
@@ -85,13 +90,15 @@ export type Rows<Relations extends Record<string, string> = Record<string, strin
 
 export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
   id?: string;
+  /** A heading above the list and its filters. */
+  title?: Text;
   /** The fields to show, in order. */
   columns: Shown<S["views"][V]["fields"]>[];
-  /** Values for params of the view. Every param the view needs must have one. */
+  /** Values for params of the view. Every param the view needs must be here or in `filters`. */
   params?: Values<S["views"][V]["params"]>;
   /**
-   * Params of the view that the user may set: a name, or a name with `label`, `initial` and
-   * `options`. A param the view needs can be a filter when it has `initial`.
+   * Params of the view that the user may set: a name, or a name with `label`, `help`, `initial`
+   * and `options`. The list waits while one that the view needs has no value.
    */
   filters?: (S["views"][V]["params"] | Filter<S["views"][V]["params"]>)[];
   /** The order to ask for. A name alone is ascending. */
@@ -108,6 +115,8 @@ export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
 
 export interface DetailInput<S extends ServiceNames, V extends ViewName<S>> {
   id?: string;
+  /** A heading above the fields. */
+  title?: Text;
   /** The fields to show, in order. */
   fields: Shown<S["views"][V]["fields"]>[];
   /** Values for params of the view. Every param the view needs must have one. */
