@@ -51,6 +51,7 @@ Every other interface that was valid in 0.2.0 is still valid, and gives the docu
 ### The documentation
 
 - New in the guide: headings, a list that waits for the user, what to do instead of a month, what the user can use, texts for errors, `me` and `today`, reports and totals, `choiceSet`, labels of several fields, and what is sent for an empty field, an empty filter, a list and a default. The table of what cannot be written says what to do instead.
+- That table has everything that the format leaves out on purpose, with a link to [the reasons](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md): also a time zone for the screens, rows as columns, a total that follows the filters of a list, values of related rows in one column, and a form that starts with the rows of a relation. The section about `form` says how such a form can remove stored rows, and what to write instead.
 - The example has a list of what is due today for the user who is signed in, a report, a number for each project, a screen for the labels, and texts for two errors. Its service has a time zone, start options, totals and two errors with a `when`, and its inputs and params say what they refer to with `f.ref`.
 - The guide has the command that checks without writing, and a table of what the editor checks and what only the build checks: the names in `field(...)`, `param(...)` and `output(...)`, the types of values, and every name of a screen are for the build.
 - It says that `MISSING_TEXT` is an error, and names `UNREACHABLE_SCREEN`.

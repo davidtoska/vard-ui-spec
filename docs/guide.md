@@ -346,6 +346,7 @@ ui.form("task.create", {
 - An input that may be left out is left out when the field is empty. A field that started with a value from `initial`, and that the user emptied, is sent as `null` when the input may be `null`. That is how a form empties a value that is stored.
 - An empty field for an input with a `default` is never left out, since the service would fill in the default. It is sent as `null` when the input may be `null`, and is otherwise an error at the field.
 - A list, such as tags, is filled in as values that can be added and removed, and `field("tags")` can be its `initial`. A list that the user emptied is sent as an empty list.
+- **The rows of a relation to many cannot be the `initial` of a list.** The view may not have given all of them, and a command that replaces the whole list would remove the rest. Use one command that adds and one that removes: show the rows in a `list` with a view of its own, with the one that removes in `rowActions`, and the form for the one that adds beside it. When the command must replace the whole list, its field starts empty. Let the input be optional in the service, and let the handler change nothing when it is left out: a list that must be sent is sent empty when the user did not touch it, and every row would be removed. Say in `help` that the list is replaced. The validator gives no warning for such a form.
 - A text field has several lines when the `max_len` of the input is above 200. There is no key for it.
 - The user is told that the command went well. There is nothing to write for it.
 - `submit` is the text of the button, and `confirm` is a text the user must agree to before the command runs, as in an action. Use it for what cannot be undone.
@@ -441,7 +442,7 @@ group([text("Hello")], { id: "page" });
 
 ## What cannot be written
 
-These are not in the language, and not in the format. Do not look for a way around them.
+These are not in the language, and not in the format. Do what the table says instead, and do not look for another way around them. Where it says *why*, the format has the whole reason, and more about what to do, in [What a document cannot say](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md).
 
 | Not there | Because |
 |---|---|
@@ -452,8 +453,13 @@ These are not in the language, and not in the format. Do not look for a way arou
 | A new kind of component | The list is closed, so that every renderer can show every document |
 | A value for now, for another day than today, or for the role of the user | A `default` in the service covers the first two, and the third is for the service to use. See [values](#values) |
 | A count or a sum | The view has it, as `totals` in the service. See [reports and totals](#reports-and-totals) |
+| A total that follows the filters of a list beside it | Use a list over a view with totals, with the same filters. It is a report of its own ([why](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md#a-total-under-a-list-that-follows-its-filters)) |
 | A title with a value in it | Put a detail under the title |
-| A month as a way to show or choose a date | Use two params, from and to, or store a text. See [filters](#filters) |
+| A month as a way to show or choose a date | Use two params, from and to, or store a text. See [filters](#filters) ([why](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md#a-month)) |
+| A time zone for the screens | A `timestamp` is shown and filled in in the time zone of the user. `time_zone` of the service only decides which day it is. For a place with a zone of its own, let the service have the time of the place as a `date` and a text ([why](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md#a-time-zone-for-the-screens)) |
+| Rows as columns, such as a column for each supplier or each month | The columns would come from the data. Use a flat list with a column for the supplier, sorted by it, or a view with `totals` that has one row for each ([why](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md#rows-as-columns)) |
+| Values of related rows in one column or one field, such as the names of all the labels of a task | Some of the rows can be missing, and nothing would say so. Show them with [`rows`](#rows) of a detail, and how many there are as a [total](#reports-and-totals) in the list. Store short texts and values of an enum as a list on the row ([why](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md#values-of-related-rows-in-one-column)) |
+| A form that starts with the rows of a relation to many, such as the members of a project | **Stored rows could be removed by a user who never saw them.** Use one command that adds a row and one that removes it. See [form](#form) ([why](https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md#a-form-for-the-rows-of-a-relation)) |
 | Actions on the `rows` of a detail | Use a list with a view of its own |
 | An option of a choice set, named by its key | It can be archived. Use an enum in the service when a screen depends on the value |
 | Options that depend on another field, a param of a screen that is a `decimal`, the output of a command on the screen, files shown as pictures | Not yet: they may come in a later version. Say that you needed it, as described in [Reporting what was in the way](#reporting-what-was-in-the-way) |

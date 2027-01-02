@@ -35,6 +35,13 @@ void [compile, serviceTypes];
 // The service of the one example that the tasks service cannot give: rows of a relation to many.
 const orders = library.serviceTypes(compileService(ordersSpec), { client: "web" });
 
+// The anchor that a heading gets.
+const anchorOf = (heading: string) =>
+  heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
+    .replaceAll(" ", "-");
+
 test("the code in the documentation works", async () => {
   copyFileSync(join(root, "examples/tasks/service.ts"), join(dir, "service.ts"));
   copyFileSync(join(root, "examples/tasks/vard.json"), join(dir, "vard.json"));
@@ -153,6 +160,26 @@ test("the guide says the same as the format about an emptied filter with a defau
   assert.match(general!, /not sent, unless its param has a `default`/);
 });
 
+test("the guide has everything that the format leaves out on purpose", () => {
+  const page = "https://github.com/davidtoska/vard-ui-format/blob/main/docs/left-out.md";
+  const leftOut = read("node_modules/vard-ui-format/docs/left-out.md");
+  const reasons = [...leftOut.matchAll(/^## (.+)$/gm)].map((m) => anchorOf(m[1]!)).sort();
+  assert.ok(reasons.length > 0);
+  const table = read("docs/guide.md")
+    .split("\n## What cannot be written\n")[1]!
+    .split("\n## ")[0]!
+    .split("\n")
+    .filter((line) => line.startsWith("| "));
+  const linked = table.flatMap((line) =>
+    line
+      .split(`](${page}#`)
+      .slice(1)
+      .map((rest) => rest.split(")")[0]!),
+  );
+  // One row for each, and no link to a heading that is not there.
+  assert.deepEqual(linked.sort(), reasons);
+});
+
 test("the version is the same as the format's", () => {
   const { version, dependencies } = JSON.parse(read("package.json"));
   assert.equal(JSON.parse(read("node_modules/vard-ui-format/package.json")).version, version);
@@ -184,12 +211,7 @@ test("links in the documentation lead somewhere", () => {
     for (const [, link] of read(from).matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
       const [path, anchor] = link!.split("#");
       const target = path ? join(dirname(from), path) : from;
-      const anchors = [...read(target).matchAll(/^#+ (.+)$/gm)].map((m) =>
-        m[1]!
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N} _-]/gu, "")
-          .replaceAll(" ", "-"),
-      );
+      const anchors = [...read(target).matchAll(/^#+ (.+)$/gm)].map((m) => anchorOf(m[1]!));
       if (anchor) assert.ok(anchors.includes(anchor), `${from}: ${link}`);
     }
   }
