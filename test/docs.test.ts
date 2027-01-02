@@ -134,6 +134,25 @@ test("the guide covers the whole language, and names only what exists", () => {
     assert.ok(rules.includes(`| \`${code}\` |`), code);
 });
 
+test("the guide says the same as the format about an emptied filter with a default", () => {
+  const rule = "cannot be emptied, with or without `initial`, unless the param may be `null`";
+  const format = read("node_modules/vard-ui-format/spec/3-rendering.md");
+  assert.ok(format.includes(rule), "the format");
+  const filters = read("docs/guide.md").split("\n### Filters\n")[1]!.split("\n## ")[0]!;
+  const lines = filters.split("\n");
+  const withDefault = lines.filter((line) =>
+    line.startsWith("- A filter for a param with a `default`"),
+  );
+  assert.equal(withDefault.length, 1);
+  assert.ok(withDefault[0]!.includes(rule), withDefault[0]);
+  assert.ok(withDefault[0]!.includes("sent as `null`, and never left out"), withDefault[0]);
+  // The general rule does not hold for such a param, and says so itself.
+  const general = lines.find((line) =>
+    line.startsWith("- A filter the user left empty is not sent"),
+  );
+  assert.match(general!, /not sent, unless its param has a `default`/);
+});
+
 test("the version is the same as the format's", () => {
   const { version, dependencies } = JSON.parse(read("package.json"));
   assert.equal(JSON.parse(read("node_modules/vard-ui-format/package.json")).version, version);

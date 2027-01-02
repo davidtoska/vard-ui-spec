@@ -41,7 +41,7 @@ What twenty applications needed and an interface could not say, and what the fir
 
 ### The documentation
 
-- New in the guide: what the user can use, texts for errors, `me` and `today`, reports and totals, `choiceSet`, labels of several fields, and what is sent for an empty field, a list and a default. The table of what cannot be written says what to do instead.
+- New in the guide: what the user can use, texts for errors, `me` and `today`, reports and totals, `choiceSet`, labels of several fields, and what is sent for an empty field, an empty filter, a list and a default. The table of what cannot be written says what to do instead.
 - The example has a list of what is due today for the user who is signed in, a report, a number for each project, a screen for the labels, and texts for two errors. Its service has a time zone, start options, totals and two errors with a `when`, and its inputs and params say what they refer to with `f.ref`.
 - The guide has the command that checks without writing, and a table of what the editor checks and what only the build checks: the names in `field(...)`, `param(...)` and `output(...)`, the types of values, and every name of a screen are for the build.
 - It says that `MISSING_TEXT` is an error, and names `UNREACHABLE_SCREEN`.

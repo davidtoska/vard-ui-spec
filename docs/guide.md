@@ -194,8 +194,8 @@ ui.list("task.list", {
 
 - How a filter is filled in follows the type of the param, as a form field follows its input: an enum is one of its values, a `date` is a date field, a number is a number field, and a `decimal` is sent as text. A param that is a list is filled in as values that can be added and removed.
 - A `bool` is a switch, or one of three choices when it may be `null`. A `bool` that may be left out is not sent until the user sets it, so a filter for such a param has three states: not set, yes and no. It is not a plain switch with two. How the three are drawn is up to the renderer.
-- A filter the user left empty is not sent. A filter with `initial` is sent from the first request.
-- A filter for a param with a `default` in the service, and without `initial`, starts with that default. It cannot be emptied, unless the param may be `null`, and is then sent as `null`.
+- A filter the user left empty is not sent, unless its param has a `default` in the service. A filter with `initial` is sent from the first request.
+- A filter for a param with a `default` in the service starts with that default, when it has no `initial`. It cannot be emptied, with or without `initial`, unless the param may be `null`. An empty one is then sent as `null`, and never left out, since the service would filter by the default. When the param may not be `null`, and an `initial` that is `null` leaves the filter empty, the view is not asked until the user fills it in.
 - The filters are as the user left them when the user comes back to the screen.
 - A param the view needs can be a filter only when it has `initial`. The user can change such a filter, and cannot empty it. Here the list starts with the project the screen was opened with, and the user may choose another.
 - A `uuid` param needs `options`, or the user would have to type the id. The validator warns with `NO_OPTIONS`, and names the views that have the rows when the service says what the param refers to.
