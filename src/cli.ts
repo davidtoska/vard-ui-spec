@@ -89,11 +89,18 @@ const ELSEWHERE: [RegExp, Record<string, string | null>][] = [
 const IN_COMPONENT = /^\/screens\/([^/]+)\/components\/([^/]+)\/[^/]+$/;
 const unescaped = (key: string) => key.replaceAll("~1", "/").replaceAll("~0", "~");
 
+/** What an object of the document has under a key: never what every object in JavaScript has. */
+const own = (object: any, key: string): any =>
+  typeof object === "object" && object !== null && Object.hasOwn(object, key)
+    ? object[key]
+    : undefined;
+
 /** How the language writes the keys of the format at this path. */
 function written(doc: any, path: string): Record<string, string | null> | undefined {
   const inside = IN_COMPONENT.exec(path);
   if (inside) {
-    const type = doc?.screens?.[unescaped(inside[1]!)]?.components?.[unescaped(inside[2]!)]?.type;
+    const screen = own(doc?.screens, unescaped(inside[1]!));
+    const type = own(own(screen?.components, unescaped(inside[2]!)), "type");
     // Every component can be given an id, which the document has as its key.
     return Object.hasOwn(COMPONENT, type) ? { id: "id", ...COMPONENT[type] } : undefined;
   }

@@ -47,6 +47,7 @@ Every other interface that was valid in 0.2.0 is still valid, and gives the docu
 
 - **A key that a function writes itself is refused.** `ui.list(..., { row_actions: [...] })` is told `The list of "project.list" was given the key "row_actions". Write rowActions.` In 0.2.0 `row_actions` alone followed along and built, and beside `rowActions` one of the two was lost without a word. Now both are refused, so this breaks an interface that wrote `row_actions` alone. The same holds for a `view`, a `command` or a `type` in the object a function takes, for `root` and `components` of a screen, and for the others a function sets: before, they took the place of what the function was called with.
 - The errors of `compile` have a `path`: the screen, and the component when it has an id.
+- **`__proto__` as the name of a screen, an `id` or a key of a component is in the document.** Before, it was lost without a word. It is never a valid name, and the validator now says so. Names that every object in JavaScript has and that are valid, such as `constructor` and `toString`, are tested in the places a name can stand. One thing is left, and only in the editor: when a param, an input or a value of an enum has such a name, leaving it out of `params`, `values` or `enums` is marked as an error. The build takes it.
 
 ### The documentation
 

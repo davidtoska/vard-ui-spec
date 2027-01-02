@@ -405,12 +405,16 @@ function idOf(node: Node): string {
   return node.view || node.command || node.choice_set ? `${base}_${node.type}` : base;
 }
 
+// An object for keys that the writer chose. It has no prototype, so that "__proto__" is a key as
+// any other: it is then in the document, where the validator says what is wrong with it.
+const keyed = (): Record<string, unknown> => Object.create(null);
+
 /**
  * Turns an interface into a vard-ui/1 document. The same input always gives the same document.
  * It does not check the document: give it to `validate` of vard-ui-format, with the service.
  */
 export function compile(input: Interface): InterfaceDocument {
-  const screens: Record<string, unknown> = {};
+  const screens = keyed();
   if (miswritten(input)) throw refuse("", miswritten(input)!);
   for (const s of input.screens) {
     const at = pointer("screens", String(s.name));
@@ -426,7 +430,7 @@ export function compile(input: Interface): InterfaceDocument {
         `The screen "${s.name}" was given the key "${key}". Write show, with the component the screen shows.`,
       );
     }
-    const components: Record<string, unknown> = {};
+    const components = keyed();
     // The ids that are chosen are taken first, so that a made one never takes a chosen one.
     const chosen = new Set<string>();
     const collect = (node: Node, where = "show"): void => {
@@ -482,7 +486,7 @@ export function compile(input: Interface): InterfaceDocument {
           }
         }
       }
-      const out: Record<string, unknown> = {};
+      const out = keyed();
       components[id] = out;
       for (const [key, value] of Object.entries(node)) {
         if (key === "id" || value === undefined) continue;
