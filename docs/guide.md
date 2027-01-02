@@ -161,6 +161,7 @@ ui.list("task.list", {
 - `params` gives values to params of the view. Every param the view needs must have one, or be a [filter](#filters).
 - `filters` are the params the user may set. A param is in `params` or in `filters`, never in both.
 - `columns` are fields the view returns. `assignee.name` is a field of a row the view brings along. Rows of a relation to many, such as the lines of an order, are not fields of the row: a detail shows them with [`rows`](#rows).
+- Columns that several lists share can be written once, with `as const`: `const taskColumns = ["title", "status"] as const`, and then `columns: taskColumns`. The same goes for every other list in the language.
 - `sort` is the order the list asks the view for. It is fixed: it is not a list of columns the user can sort by. It can only name fields in the `sort_by` of the view. A renderer may let the user sort by the other fields in `sort_by`, and a document cannot ask for that or stop it.
 - `layout` is `"table"` (default) or `"cards"`, and `density` is `"normal"` (default) or `"compact"`.
 - `open` is where a row leads, and `rowActions` are forms, actions and links shown with each row. Both can read the row with `field(...)`. In the document, and in the path of an error, `rowActions` is `row_actions`. Write `rowActions`: the build refuses `row_actions` in the TypeScript file.

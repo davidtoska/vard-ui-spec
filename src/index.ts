@@ -82,7 +82,7 @@ export type Rows<Relations extends Record<string, string> = Record<string, strin
     /** A text above the rows. */
     title?: Text;
     /** The fields of the related rows to show, in order. */
-    columns: Shown<Relations[Name]>[];
+    columns: readonly Shown<Relations[Name]>[];
     /** The text when there are no rows. */
     empty?: Text;
   };
@@ -93,22 +93,22 @@ export interface ListInput<S extends ServiceNames, V extends ViewName<S>> {
   /** A heading above the list and its filters. */
   title?: Text;
   /** The fields to show, in order. */
-  columns: Shown<S["views"][V]["fields"]>[];
+  columns: readonly Shown<S["views"][V]["fields"]>[];
   /** Values for params of the view. Every param the view needs must be here or in `filters`. */
   params?: Values<S["views"][V]["params"]>;
   /**
    * Params of the view that the user may set: a name, or a name with `label`, `help`, `initial`
    * and `options`. The list waits while one that the view needs has no value.
    */
-  filters?: (S["views"][V]["params"] | Filter<S["views"][V]["params"]>)[];
+  filters?: readonly (S["views"][V]["params"] | Filter<S["views"][V]["params"]>)[];
   /** The order to ask for. A name alone is ascending. */
-  sort?: (S["views"][V]["sort"] | { field: S["views"][V]["sort"]; dir: "asc" | "desc" })[];
+  sort?: readonly (S["views"][V]["sort"] | { field: S["views"][V]["sort"]; dir: "asc" | "desc" })[];
   layout?: "table" | "cards";
   density?: "normal" | "compact";
   /** Where a row leads. Its params can read the row with `field`. */
   open?: Go;
   /** Forms, actions and links shown with each row. They can read the row with `field`. */
-  rowActions?: Node[];
+  rowActions?: readonly Node[];
   /** The text when there are no rows. */
   empty?: Text;
 }
@@ -118,16 +118,16 @@ export interface DetailInput<S extends ServiceNames, V extends ViewName<S>> {
   /** A heading above the fields. */
   title?: Text;
   /** The fields to show, in order. */
-  fields: Shown<S["views"][V]["fields"]>[];
+  fields: readonly Shown<S["views"][V]["fields"]>[];
   /** Values for params of the view. Every param the view needs must have one. */
   params?: Values<S["views"][V]["params"]>;
   /**
    * Tables of the rows that the view brings along with the row. They are only shown: a table with
    * pages, filters or actions is a `list` with a view of its own.
    */
-  rows?: Rows<S["views"][V]["relations"]>[];
+  rows?: readonly Rows<S["views"][V]["relations"]>[];
   /** Forms, actions and links shown with the row. They can read the row with `field`. */
-  actions?: Node[];
+  actions?: readonly Node[];
   /** The text when there is no row. */
   missing?: Text;
 }
@@ -137,7 +137,7 @@ export interface Options {
   view: string;
   params?: Record<string, Value | undefined>;
   value: string;
-  label: string | string[];
+  label: string | readonly string[];
 }
 
 export interface FormField<Input extends string = string> {
@@ -155,7 +155,7 @@ export interface FormInput<S extends ServiceNames, C extends CommandName<S>> {
   id?: string;
   title?: Text;
   /** The inputs the user fills in, in order. Types and limits come from the command. */
-  fields: (S["commands"][C]["input"] | FormField<S["commands"][C]["input"]>)[];
+  fields: readonly (S["commands"][C]["input"] | FormField<S["commands"][C]["input"]>)[];
   /** Values for the inputs the user does not fill in. */
   values?: Values<S["commands"][C]["input"]>;
   /** The text of the button. */
@@ -201,16 +201,16 @@ export interface InterfaceInput<S extends ServiceNames = ServiceNames> {
   /** The client of the service that this interface is. */
   client: S["clients"];
   /** The languages of the texts. The first is the one every text has. Default: `["en"]`. */
-  languages?: string[];
+  languages?: readonly string[];
   /** The first screen. Default: the first in `screens`. */
   start?: string;
   /** The menu. Only screens without params can be in it. */
-  navigation?: { screen: string; label: Text; icon?: Icon }[];
+  navigation?: readonly { screen: string; label: Text; icon?: Icon }[];
   /** Labels for the values of enums. */
   enums?: { [E in keyof S["enums"]]?: { [V in S["enums"][E]]?: Text } };
   /** What the user reads when a command stops with one of the codes it declares. */
   errors?: { [C in S["commands"][CommandName<S>]["errors"]]?: Text };
-  screens: Screen[];
+  screens: readonly Screen[];
 }
 
 /** What `define` gives, and `compile` takes. */
@@ -236,7 +236,7 @@ export interface Builders<S extends ServiceNames> {
       /** The field that is sent. It must have the type of the input, or of the param of a filter. */
       value: S["views"][V]["fields"];
       /** The field that is shown, or two or three of them, shown after each other. */
-      label: S["views"][V]["fields"] | S["views"][V]["fields"][];
+      label: S["views"][V]["fields"] | readonly S["views"][V]["fields"][];
       params?: Values<S["views"][V]["params"]>;
     },
   ): Options;
@@ -371,7 +371,7 @@ export function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
 
 /** Components under each other, beside each other, or as tabs. A tab is a group with a title. */
 export const group = (
-  children: Node[],
+  children: readonly Node[],
   options: { id?: string; title?: Text; layout?: "stack" | "columns" | "tabs" } = {},
 ): Node =>
   made({ type: "group", ...options, children }, "A group", options, { type: "group", children });

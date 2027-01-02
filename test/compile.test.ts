@@ -299,6 +299,54 @@ test("a param the view needs can be a filter that starts empty, in a list", () =
   ]);
 });
 
+test("a filter on a choice set that does not list the client is refused, as a form field is", () => {
+  const other = structuredClone(service);
+  other.views["task.list"].params.label_id = {
+    type: "uuid",
+    choice_set: "label",
+    nullable: false,
+    optional: true,
+  };
+  const codes = (clients: string[]) => {
+    other.choice_sets.label.clients = clients;
+    const params = { project_id: fixed("0190a5c0-0000-7000-8000-000000000001") };
+    const show = ui.list("task.list", { params, filters: ["label_id"], columns: ["title"] });
+    return validate(one(show), other).errors.map((e) => `${e.code} ${e.path}`);
+  };
+  assert.deepEqual(codes(["web"]), []);
+  assert.deepEqual(codes(["assistant"]), [
+    "NOT_FOR_CLIENT /screens/a/components/task_list_list/filters/0",
+  ]);
+});
+
+test("lists written as const give the same document, and are not changed", () => {
+  const columns = ["title", { field: "status", label: "State" }] as const;
+  const sort = ["due_on"] as const;
+  const frozen = Object.freeze([...columns]);
+  const label = Object.freeze(["id", "name"] as const);
+  const options = ui.options("user.list", { value: "id", label });
+  const show = (fields: typeof columns | typeof frozen) =>
+    group(
+      Object.freeze([
+        ui.list("task.list", {
+          columns: fields,
+          sort,
+          filters: [{ param: "assignee_id", options }],
+        }),
+      ]),
+    );
+  assert.deepEqual(one(show(frozen)), one(show(columns)));
+  assert.deepEqual(components(one(show(columns))).task_list_list, {
+    type: "list",
+    view: "task.list",
+    filters: [
+      { param: "assignee_id", options: { view: "user.list", value: "id", label: ["id", "name"] } },
+    ],
+    columns: [{ field: "title" }, { field: "status", label: "State" }],
+    sort: [{ field: "due_on", dir: "asc" }],
+  });
+});
+
 test("a list and a detail have a title, which is a text", () => {
   const title = { en: "Orders" };
   const params = { order_id: param("order_id") };

@@ -23,9 +23,15 @@ What twenty applications needed and an interface could not say, and what the fir
 
 - **Totals are fields.** The totals of a view, and those of an include with empty `fields`, such as `tasks.count`, are among the `fields` in `service.ts`. Groups that an include gives are in `relations`, with their totals.
 - **Who can use what is not written.** Every button is written, in one interface, and the screens leave out what the service would refuse. `roles`, `hidden` and other guesses are told so.
-- `api.txt` has these additions. Two types are wider: `label` of `Options` can be a list, and `name` of the interface an object. Code that reads them as a string must be changed. `ServiceNames` needs `errors` and `choice_sets`.
+- **Lists written with `as const`.** Every list that the language reads is `readonly` in the types, so columns that several lists share can be written with `as const`, and need not be spread: `columns: taskColumns`. This holds for `columns`, `fields`, `filters`, `sort`, `rows`, `rowActions`, `actions`, the `label` of `ui.options`, the children of a `group`, and `languages`, `navigation` and `screens`. Code that changes such a list through one of the types, such as `.screens.push(...)` on an `Interface`, no longer compiles: make a new list. Nothing is different when it runs.
+- `api.txt` has these additions, and the lists that are `readonly`. Two types are wider: `label` of `Options` can be a list, and `name` of the interface an object. Code that reads them as a string must be changed. `ServiceNames` needs `errors` and `choice_sets`.
 
-**One interface that built in 0.2.0 is now refused.** `ui.list(..., { row_actions: [...] })`, with `row_actions` written alone and no `rowActions` beside it, gave a valid document in 0.2.0, and 0.2.0 said so in its changelog. `vard-ui build` now answers `NOT_COMPILED`, and `compile` throws: write `rowActions`. The types never accepted `row_actions`, so only an interface written without them, or past them, is hit. Every other valid interface gives the document it gave before. See `compile` below.
+**Two kinds of interface that built in 0.2.0 are now refused.**
+
+1. **A key that a function writes itself.** `ui.list(..., { row_actions: [...] })`, with `row_actions` written alone and no `rowActions` beside it, gave a valid document in 0.2.0, and 0.2.0 said so in its changelog. `vard-ui build` now answers `NOT_COMPILED`, and `compile` throws: write `rowActions`. The same holds for the other keys of this kind, such as a `view` or a `type` in the object a function takes: see `compile` below. The types never accepted any of them, so only an interface written without them, or past them, is hit.
+2. **A filter without `options`, on a param with a choice set that does not list the client.** `vard-ui build` now answers `NOT_FOR_CLIENT`, as it does for a form field. Such a filter could never show its choices. The types accept it, so only the build finds it. Add the client to the `clients` of the choice set in the service, or take the filter away.
+
+Every other interface that was valid in 0.2.0 is still valid, and gives the document it gave before.
 
 ### The command
 

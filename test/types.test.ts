@@ -20,7 +20,7 @@ const service = JSON.parse(read("examples/tasks/vard.json"));
 const orders = compileService(ordersSpec);
 
 const WRONG = `
-import { field, fixed, interfaceFor, me, param, screen, text, today } from "vard-ui-spec";
+import { field, fixed, group, interfaceFor, me, param, screen, text, today } from "vard-ui-spec";
 import { type Service, service } from "../../examples/tasks/service.ts";
 import { type Service as Orders, service as orders } from "./orders.ts";
 const ui = interfaceFor<Service>(service);
@@ -46,6 +46,26 @@ interfaceFor(orders).choiceSet("any");
 interfaceFor(orders).detail("any.view", { fields: ["any"], rows: [{ relation: "any", columns: ["any.field"] }] });
 interfaceFor(orders).list("any.view", { columns: [], filters: ["any", { param: "other" }] });
 interfaceFor(orders).define({ interface: { id: "t", name: { en: "T" }, version: "1" }, client: "any", errors: { Any: "Any." }, screens: [] });
+
+// A list written as const is taken wherever a list is read, and its names are still checked.
+const columns = ["title", { field: "status", label: "State" }] as const;
+const sort = ["due_on", { field: "title", dir: "desc" }] as const;
+const filters = ["status", { param: "project_id", initial: param("project_id") }] as const;
+const buttons = [ui.action("task.delete", { label: "Delete", values: { task_id: field("id") } })] as const;
+const about = { columns, sort, filters, rowActions: buttons } as const;
+ui.list("task.list", about);
+ui.list("task.list", { ...about, title: "Tasks" });
+ui.detail("task.get", { fields: columns, actions: buttons });
+ui.form("task.create", { fields: ["title", { input: "due_on", label: "Due" }] as const });
+shop.detail("order.get", { fields: ["number"] as const, rows: [{ relation: "lines", columns: ["quantity", { field: "product.name" }] }] as const });
+const names = { value: "id", label: ["number", "customer.name"] } as const;
+shop.list("order.list", { columns: ["number"], filters: [{ param: "customer_id", options: shop.options("order.list", names) }] as const });
+const screens = [screen("a", { title: "A", show: group([text("Hi"), group(buttons)] as const) })] as const;
+ui.define({ interface: { id: "t", name: "T", version: "1" }, client: "web", languages: ["en", "nb"] as const, navigation: [{ screen: "a", label: { en: "A" }, icon: "home" }] as const, screens } as const);
+// @ts-expect-error: a column the view does not return, in a list written as const
+ui.list("project.list", { columns });
+// @ts-expect-error: an input the command does not have, in a list written as const
+ui.form("task.create", { fields: ["title", "name"] as const });
 const base = { interface: { id: "t", name: "T", version: "1" }, screens: [screen("a", { title: "A", show: text("Hi") })] };
 
 // @ts-expect-error: a view the service does not have
