@@ -20,7 +20,7 @@ const service = JSON.parse(read("examples/tasks/vard.json"));
 const orders = compileService(ordersSpec);
 
 const WRONG = `
-import { field, fixed, interfaceFor, param, screen, text } from "vard-ui-spec";
+import { field, fixed, interfaceFor, me, param, screen, text, today } from "vard-ui-spec";
 import { type Service, service } from "../../examples/tasks/service.ts";
 import { type Service as Orders, service as orders } from "./orders.ts";
 const ui = interfaceFor<Service>(service);
@@ -32,9 +32,18 @@ ui.list("task.list", { columns: ["title"], filters: ["status", { param: "project
 shop.list("order.list", { columns: ["number"], filters: [{ param: "customer_id", options: customers }, { param: "since", initial: fixed("2027-01-01T00:00:00Z") }] });
 shop.detail("order.get", { fields: ["number"], rows: [{ relation: "lines", title: "Lines", columns: ["quantity", { field: "product.name", label: "Product" }], empty: "None." }] });
 shop.form("order.remove", { fields: [], values: { order_id: field("id") }, confirm: { en: "Remove it?" } });
+shop.options("order.list", { value: "id", label: ["number", "customer.name"] });
+shop.detail("product.sales", { fields: ["name"], rows: [{ relation: "lines", columns: ["quantity", "count"] }] });
+ui.list("task.due", { columns: ["title"], filters: [{ param: "assignee_id", initial: me }, { param: "due_by", initial: today }] });
+ui.list("task.summary", { columns: ["status", "tasks", "total_cost"], sort: ["status"] });
+ui.list("project.list", { columns: ["name", "tasks.count"] });
+ui.choiceSet("label");
+ui.choiceSet("label", { id: "labels" });
 // Without the names of a service, every name is accepted.
+interfaceFor(orders).choiceSet("any");
 interfaceFor(orders).detail("any.view", { fields: ["any"], rows: [{ relation: "any", columns: ["any.field"] }] });
 interfaceFor(orders).list("any.view", { columns: [], filters: ["any", { param: "other" }] });
+interfaceFor(orders).define({ interface: { id: "t", name: { en: "T" }, version: "1" }, client: "any", errors: { Any: "Any." }, screens: [] });
 const base = { interface: { id: "t", name: "T", version: "1" }, screens: [screen("a", { title: "A", show: text("Hi") })] };
 
 // @ts-expect-error: a view the service does not have
@@ -99,6 +108,23 @@ ui.define({ ...base, client: "mobile" });
 ui.define({ ...base, client: "web", enums: { Priority: { high: "High" } } });
 // @ts-expect-error: a value the enum does not have
 ui.define({ ...base, client: "web", enums: { TaskStatus: { cancelled: "Cancelled" } } });
+ui.define({ ...base, client: "web", errors: { TaskDone: "It is done.", SameStatus: { en: "No change." } } });
+// @ts-expect-error: an error that no command of the client declares
+ui.define({ ...base, client: "web", errors: { NotDone: "It is not done." } });
+// @ts-expect-error: a text for an error that is not a text
+ui.define({ ...base, client: "web", errors: { TaskDone: 409 } });
+// @ts-expect-error: a choice set the service does not have
+ui.choiceSet("area");
+// @ts-expect-error: a choice set has no title of its own
+ui.choiceSet("label", { title: "Labels" });
+// @ts-expect-error: a service without a choice set has none to show
+shop.choiceSet("label");
+// @ts-expect-error: a label with a field the view does not return
+ui.options("user.list", { value: "id", label: ["name", "email"] });
+// @ts-expect-error: a total that the view does not have
+ui.list("task.summary", { columns: ["status", "average_cost"] });
+// @ts-expect-error: the caller and the day are values, and not functions
+ui.list("task.due", { columns: ["title"], params: { assignee_id: me() } });
 // @ts-expect-error: a list without columns
 ui.list("project.list", {});
 // @ts-expect-error: an action without a label
@@ -131,7 +157,7 @@ test("the names of a service are written for one client, or for all", () => {
   // The version that a command checks is an input like the others.
   assert.ok(
     web.includes(
-      '"task.setStatus": { input: "task_id" | "status" | "expected_version"; output: never }',
+      '"task.setStatus": { input: "task_id" | "status" | "expected_version"; output: never; errors: "SameStatus" }',
     ),
   );
   // A relation to many rows that a view brings along is written with the fields of one of its
@@ -148,6 +174,23 @@ test("the names of a service are written for one client, or for all", () => {
       '"order.list": { params: "customer_id" | "since"; fields: "id" | "number" | "placed_at" | "customer.name"; sort: "placed_at"; relations: {} }',
     ),
   );
+  // Totals are fields, also those of an include that gives one object for each row. An include that
+  // gives groups is a relation, with its totals among the fields of a group.
+  assert.ok(
+    web.includes(
+      '"task.summary": { params: never; fields: "status" | "tasks" | "total_cost"; sort: "status"; relations: {} }',
+    ),
+  );
+  assert.ok(web.includes('fields: "id" | "name" | "private" | "tasks.count"; sort: "name"'));
+  assert.ok(
+    shop.includes(
+      '"product.sales": { params: never; fields: "id" | "name"; sort: "name"; relations: { "lines": "quantity" | "count" } }',
+    ),
+  );
+  // A choice set belongs to the clients it lists, and a service can have none.
+  assert.ok(all.includes('\n  choice_sets: "label";\n'));
+  assert.ok(serviceTypes(service, { client: "assistant" }).includes("\n  choice_sets: never;\n"));
+  assert.ok(shop.includes("\n  choice_sets: never;\n"));
   const empty = structuredClone(service);
   delete empty.types;
   assert.ok(serviceTypes(empty, { client: "assistant" }).includes("  enums: {};"));

@@ -17,6 +17,10 @@ export const field = (path: string): Value => ({ field: path });
 export const output = (name: string): Value => ({ output: name });
 /** A fixed value. */
 export const fixed = (value: unknown): Value => ({ value });
+/** Who is signed in: the id of the `User`, a `uuid`. It is `null` for a caller who is not. */
+export const me: Value = { var: "actor.id" };
+/** The day, a `date`, in the `time_zone` of the service. The service must have one. */
+export const today: Value = { var: "request.today" };
 
 /** The names of one service. `vard-ui types` writes this type for a vard/1 document. */
 export interface ServiceNames {
@@ -31,8 +35,10 @@ export interface ServiceNames {
       relations: Record<string, string>;
     }
   >;
-  commands: Record<string, { input: string; output: string }>;
+  /** `errors` are the codes of its own that the command declares. */
+  commands: Record<string, { input: string; output: string; errors: string }>;
   enums: Record<string, string>;
+  choice_sets: string;
 }
 
 /** A component, with the components inside it. */
@@ -54,7 +60,7 @@ export interface Filter<Param extends string = string> {
   param: Param;
   /** Without it, the label is made from the name. */
   label?: Text;
-  /** The value the filter starts with: `param(...)` or `fixed(...)`. There is no row to read. */
+  /** The value the filter starts with: `param(...)`, `me`, `today` or `fixed(...)`. There is no row to read. */
   initial?: Value;
   /** Rows to choose from, instead of typing a value. */
   options?: Options;
@@ -122,7 +128,7 @@ export interface Options {
   view: string;
   params?: Record<string, Value | undefined>;
   value: string;
-  label: string;
+  label: string | string[];
 }
 
 export interface FormField<Input extends string = string> {
@@ -182,7 +188,7 @@ export interface Screen extends ScreenInput {
 }
 
 export interface InterfaceInput<S extends ServiceNames = ServiceNames> {
-  interface: { id: string; name: string; version: string; description?: string };
+  interface: { id: string; name: Text; version: string; description?: string };
   /** The client of the service that this interface is. */
   client: S["clients"];
   /** The languages of the texts. The first is the one every text has. Default: `["en"]`. */
@@ -193,6 +199,8 @@ export interface InterfaceInput<S extends ServiceNames = ServiceNames> {
   navigation?: { screen: string; label: Text; icon?: Icon }[];
   /** Labels for the values of enums. */
   enums?: { [E in keyof S["enums"]]?: { [V in S["enums"][E]]?: Text } };
+  /** What the user reads when a command stops with one of the codes it declares. */
+  errors?: { [C in S["commands"][CommandName<S>]["errors"]]?: Text };
   screens: Screen[];
 }
 
@@ -218,11 +226,13 @@ export interface Builders<S extends ServiceNames> {
     input: {
       /** The field that is sent. It must have the type of the input, or of the param of a filter. */
       value: S["views"][V]["fields"];
-      /** The field that is shown. */
-      label: S["views"][V]["fields"];
+      /** The field that is shown, or two or three of them, shown after each other. */
+      label: S["views"][V]["fields"] | S["views"][V]["fields"][];
       params?: Values<S["views"][V]["params"]>;
     },
   ): Options;
+  /** The options of a choice set, which the user can add to, change, archive and bring back. */
+  choiceSet(name: S["choice_sets"], options?: { id?: string }): Node;
 }
 
 // A key that the function writes itself, given once more in its input: `row_actions` beside
@@ -233,6 +243,7 @@ const INSTEAD: Record<string, string> = {
   row_actions: "Write rowActions.",
   view: "The view is the first argument of the function: leave the key out.",
   command: "The command is the first argument of the function: leave the key out.",
+  choice_set: "The choice set is the first argument of the function: leave the key out.",
 };
 function made<Out extends object>(
   out: Out,
@@ -339,6 +350,13 @@ export function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
         command,
       }),
     options: (view, input) => made({ view, ...input }, `ui.options of "${view}"`, input, { view }),
+    choiceSet: (name, options = {}) =>
+      made(
+        { type: "choice_set", choice_set: name, ...options },
+        `ui.choiceSet of "${name}"`,
+        options,
+        { type: "choice_set", choice_set: name },
+      ),
   };
 }
 
@@ -370,12 +388,12 @@ const WRITTEN: Record<string, string> = { row_actions: "rowActions" };
 
 /** `task.setStatus` and `form` give `task_set_status_form`. */
 function idOf(node: Node): string {
-  const from = (node.view ?? node.command ?? node.type) as string;
+  const from = (node.view ?? node.command ?? node.choice_set ?? node.type) as string;
   const words = String(from)
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase();
   const base = words.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "component";
-  return node.view || node.command ? `${base}_${node.type}` : base;
+  return node.view || node.command || node.choice_set ? `${base}_${node.type}` : base;
 }
 
 /**
@@ -412,7 +430,7 @@ export function compile(input: Interface): InterfaceDocument {
         throw refuse(
           at,
           `In the screen "${s.name}", ${where} is not a component, but ${found}. ` +
-            "A component is made by ui.list, ui.detail, ui.form, ui.action, group, text or link.",
+            "A component is made by ui.list, ui.detail, ui.form, ui.action, ui.choiceSet, group, text or link.",
         );
       }
       if (node.id !== undefined) {
@@ -492,6 +510,7 @@ export function compile(input: Interface): InterfaceDocument {
     "start",
     "navigation",
     "enums",
+    "errors",
   ];
   const sorted = Object.entries(doc)
     .filter(([, value]) => value !== undefined)

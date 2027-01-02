@@ -22,7 +22,7 @@ const USAGE = `vard-ui: write a vard-ui/1 interface in TypeScript
 
   --service <file>  The vard/1 document of the service.
   --out <file>      The file to write. Only build can be without it.
-  --client <name>   Only the views and commands that this client may use. Without it: all.
+  --client <name>   Only what this client may use: views, commands, choice sets. Without it: all.
   --check           Writes nothing, and fails if the file of --out is not up to date. Needs --out.
   --json            Prints the result on stdout as JSON: { valid, errors, warnings }.
   -h, --help        Prints this text.
@@ -79,6 +79,7 @@ const COMPONENT: Record<string, Record<string, string | null>> = {
   group: { type: null, children: null },
   text: { type: null, text: null },
   link: { type: null, label: null, to: null },
+  choice_set: { type: null, choice_set: null },
 };
 const ELSEWHERE: [RegExp, Record<string, string | null>][] = [
   [/^\/[^/]+$/, { format: null, service: null }],
@@ -100,7 +101,9 @@ function written(doc: any, path: string): Record<string, string | null> | undefi
 }
 
 const KEYS = /^"(.*)" is not part of the format here\. Use: (.*?)\.(?: Did you mean "(.*)"\?)?$/s;
-const ONE_SOURCE = "A value comes from exactly one of: param, field, output, value.";
+const ONE_SOURCE = "A value comes from exactly one of: ";
+// The two variables, as the document has them.
+const VARIABLES = /Use one of: actor\.id, request\.today\..*$/s;
 const BAD_NAME = /^"(.*)" is not a valid name here\./s;
 // The places of a screen that point at a component by its id.
 const POINTS =
@@ -128,9 +131,12 @@ function spoken(found: Diagnostic[], doc: any): Diagnostic[] {
       if (!use.split(", ").includes(keys[1]!))
         message = `"${keys[1]}" cannot be written here. Use: ${use}.${close ? ` Did you mean "${close}"?` : ""}`;
     }
-    if (d.code === "SCHEMA" && message === ONE_SOURCE) {
+    if (d.code === "SCHEMA" && message.startsWith(ONE_SOURCE)) {
       message =
-        "A value is written with param(...), field(...), output(...) or fixed(...), and fixed(...) needs a value.";
+        "A value is written with param(...), field(...), output(...), me, today or fixed(...), and fixed(...) needs a value.";
+    }
+    if (d.code === "UNKNOWN_VARIABLE") {
+      message = message.replace(VARIABLES, "Write me for who is signed in, or today for the day.");
     }
     // compile leaves start out when there is no screen to start with. /screens says that.
     if (d.code === "SCHEMA" && d.path === "" && message === '"start" is missing.') {

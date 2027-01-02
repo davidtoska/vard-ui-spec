@@ -12,11 +12,13 @@ import {
   group,
   interfaceFor,
   link,
+  me,
   type Node,
   output,
   param,
   screen,
   text,
+  today,
 } from "../src/index.ts";
 import ordersSpec from "./fixtures/orders.vard.ts";
 
@@ -371,9 +373,153 @@ test("a form can ask first, as an action can", () => {
   );
 });
 
+/** What the validator finds in a screen of the tasks service, without the path to the component. */
+const wrong = (show: Node, from = service) => {
+  const result = validate(one(show), from);
+  return [...result.errors, ...result.warnings].map(
+    (d) => `${d.code} ${d.path.replace(/^\/screens\/a\/components\/[a-z_0-9]+/, "")}`,
+  );
+};
+
+test("the caller and the day are values, and can be used everywhere in a screen", () => {
+  const show = group([
+    ui.list("task.due", {
+      filters: [
+        {
+          param: "assignee_id",
+          initial: me,
+          options: ui.options("user.list", { value: "id", label: "name" }),
+        },
+        { param: "due_by", initial: today },
+      ],
+      columns: ["title"],
+      rowActions: [
+        ui.action("task.update", {
+          label: "Take it",
+          values: {
+            task_id: field("id"),
+            expected_version: field("version"),
+            title: field("title"),
+            due_on: today,
+            assignee_id: me,
+          },
+        }),
+      ],
+    }),
+    ui.list("task.due", { params: { assignee_id: me }, columns: ["title"] }),
+    ui.form("task.create", {
+      fields: ["title", { input: "due_on", initial: today }],
+      values: { project_id: fixed("00000000-0000-4000-8000-000000000001"), assignee_id: me },
+    }),
+  ]);
+  const made = components(one(show));
+  assert.deepEqual(made.task_due_list.filters, [
+    {
+      param: "assignee_id",
+      initial: { var: "actor.id" },
+      options: { view: "user.list", value: "id", label: "name" },
+    },
+    { param: "due_by", initial: { var: "request.today" } },
+  ]);
+  assert.deepEqual(made.task_due_list_2.params, { assignee_id: { var: "actor.id" } });
+  assert.deepEqual(made.task_update_action.values.assignee_id, { var: "actor.id" });
+  assert.deepEqual(made.task_create_form.fields[1], {
+    input: "due_on",
+    initial: { var: "request.today" },
+  });
+  assert.deepEqual(wrong(show), []);
+
+  // A value of the wrong type, and the day of a service that does not say where it is.
+  assert.deepEqual(
+    wrong(ui.list("task.due", { params: { assignee_id: today }, columns: ["title"] })),
+    ["WRONG_TYPE /params/assignee_id"],
+  );
+  const nowhere = structuredClone(service);
+  delete nowhere.service.time_zone;
+  const due = { params: { assignee_id: me, due_by: today }, columns: ["title"] };
+  assert.deepEqual(wrong(ui.list("task.due", due), nowhere), ["UNKNOWN_VARIABLE /params/due_by"]);
+});
+
+test("a choice set is a component with an id of its own, and a name of the service", () => {
+  const show = group([ui.choiceSet("label"), ui.choiceSet("label", { id: "again" })]);
+  const made = components(one(show));
+  assert.deepEqual(made.group.children, ["label_choice_set", "again"]);
+  assert.deepEqual(made.label_choice_set, { type: "choice_set", choice_set: "label" });
+  assert.deepEqual(made.again, made.label_choice_set);
+  assert.deepEqual(wrong(show), []);
+  assert.deepEqual(wrong(ui.choiceSet("labels")), ["UNKNOWN_CHOICE_SET /choice_set"]);
+  const closed = structuredClone(service);
+  closed.choice_sets.area = { clients: ["assistant"], managed_by_roles: ["admin"] };
+  assert.equal(validateService(closed).valid, true);
+  assert.deepEqual(wrong(ui.choiceSet("area"), closed), ["NOT_FOR_CLIENT /choice_set"]);
+  // It has no other keys, and it is not something a row can show.
+  assert.deepEqual(wrong(ui.choiceSet("label", { title: "Labels" } as object)), [
+    "UNKNOWN_KEY /title",
+  ]);
+  assert.deepEqual(
+    wrong(ui.list("project.list", { columns: ["name"], rowActions: [ui.choiceSet("label")] })),
+    ["WRONG_COMPONENT /row_actions/0"],
+  );
+});
+
+test("the name and the errors are texts, and a label can be several fields", () => {
+  const name = { en: "Tasks", nb: "Oppgaver" };
+  const write = (errors: Record<string, string | Record<string, string>>) =>
+    compile(
+      ui.define({
+        interface: { ...about.interface, name },
+        client: "web",
+        languages: ["en", "nb"],
+        errors,
+        screens: [screen("a", { title: "A", show: text("Hi") })],
+      }),
+    );
+  const errors = {
+    TaskDone: { en: "It is done.", nb: "Den er ferdig." },
+    SameStatus: "No change.",
+  };
+  const doc = write(errors);
+  assert.deepEqual([doc.interface.name, doc.errors], [name, errors]);
+  // The keys are in the order of the standard, wherever they were written.
+  assert.deepEqual(Object.keys(compile(example)).slice(-3), ["enums", "errors", "screens"]);
+  assert.deepEqual(validate(doc, service), { valid: true, errors: [], warnings: [] });
+  const codes = (of: Record<string, string | Record<string, string>>) => {
+    const result = validate(write(of), service);
+    return [...result.errors, ...result.warnings].map((d) => `${d.code} ${d.path}`);
+  };
+  assert.deepEqual(codes({ NotDone: "No." }), ["UNKNOWN_ERROR /errors/NotDone"]);
+  assert.deepEqual(codes({ TaskDone: { nb: "Nei." } }), ["MISSING_TEXT /errors/TaskDone"]);
+  assert.deepEqual(codes({ TaskDone: { en: "No." } }), ["MISSING_TRANSLATION /errors/TaskDone"]);
+
+  const choose = (label: string[]) =>
+    list([
+      { param: "customer_id", options: shop.options("customer.list", { value: "id", label }) },
+    ]);
+  const made = components(order(choose(["name", "id"])), "order").order_list_list;
+  assert.deepEqual(made.filters[0].options.label, ["name", "id"]);
+  const labels = (label: string[]) => found(choose(label)).map(([code, path]) => `${code} ${path}`);
+  assert.deepEqual(labels(["name", "id"]), []);
+  assert.deepEqual(labels(["name", "nme"]), ["UNKNOWN_FIELD /filters/0/options/label/1"]);
+  assert.deepEqual(labels(["id", "id", "id", "id"]), ["SCHEMA /filters/0/options/label"]);
+});
+
+test("totals are fields of a list and a detail, and groups are rows of a detail", () => {
+  const rows = [{ relation: "lines", columns: ["quantity", "count"] }];
+  const sales = shop.detail("product.sales", { fields: ["name"], rows });
+  assert.deepEqual(found(sales), []);
+  assert.deepEqual(
+    wrong(ui.list("task.summary", { columns: ["status", "tasks", "total_cost"] })),
+    [],
+  );
+  assert.deepEqual(wrong(ui.list("project.list", { columns: ["name", "tasks.count"] })), []);
+  assert.deepEqual(wrong(ui.list("project.list", { columns: ["tasks.total"] })), [
+    "UNKNOWN_FIELD /columns/0/field",
+  ]);
+});
+
 test("what is not a component is refused, and says where it is", () => {
   const made =
-    "A component is made by ui.list, ui.detail, ui.form, ui.action, group, text or link.";
+    "A component is made by ui.list, ui.detail, ui.form, ui.action, ui.choiceSet, group, text or link.";
   const refused = (show: unknown, message: string) =>
     assert.throws(() => one(show as Node), { message: `In the screen "a", ${message}` });
   refused(undefined, `show is not a component, but nothing. ${made}`);
@@ -427,6 +573,11 @@ test("a key that a function writes itself is refused, and never lost in silence"
     () => ui.detail("task.get", { fields: ["title"], type: "list" } as never),
     "/components/task_get_detail",
     'In the screen "a": The detail of "task.get" was given the key "type". The function sets it itself: leave the key out.',
+  );
+  refused(
+    () => ui.choiceSet("label", { choice_set: "area" } as never),
+    "/components/label_choice_set",
+    'In the screen "a": ui.choiceSet of "label" was given the key "choice_set". The choice set is the first argument of the function: leave the key out.',
   );
   refused(
     () => text("One", { text: "Two" } as never),

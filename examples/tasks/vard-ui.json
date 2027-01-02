@@ -2,7 +2,10 @@
   "format": "vard-ui/1",
   "interface": {
     "id": "tasks_web",
-    "name": "Tasks",
+    "name": {
+      "en": "Tasks",
+      "nb": "Oppgaver"
+    },
     "version": "1.0.0"
   },
   "service": {
@@ -23,6 +26,30 @@
         "nb": "Prosjekter"
       },
       "icon": "folder"
+    },
+    {
+      "screen": "my_tasks",
+      "label": {
+        "en": "My tasks",
+        "nb": "Mine oppgaver"
+      },
+      "icon": "user"
+    },
+    {
+      "screen": "summary",
+      "label": {
+        "en": "Summary",
+        "nb": "Oversikt"
+      },
+      "icon": "list"
+    },
+    {
+      "screen": "labels",
+      "label": {
+        "en": "Labels",
+        "nb": "Merkelapper"
+      },
+      "icon": "settings"
     }
   ],
   "enums": {
@@ -39,6 +66,16 @@
         "en": "Done",
         "nb": "Ferdig"
       }
+    }
+  },
+  "errors": {
+    "SameStatus": {
+      "en": "The task already has this status.",
+      "nb": "Oppgaven har allerede denne statusen."
+    },
+    "TaskDone": {
+      "en": "A task that is done cannot be changed.",
+      "nb": "En oppgave som er ferdig, kan ikke endres."
     }
   },
   "screens": {
@@ -70,6 +107,13 @@
             },
             {
               "field": "private"
+            },
+            {
+              "field": "tasks.count",
+              "label": {
+                "en": "Tasks",
+                "nb": "Oppgaver"
+              }
             }
           ],
           "sort": [
@@ -78,6 +122,137 @@
               "dir": "asc"
             }
           ]
+        }
+      }
+    },
+    "my_tasks": {
+      "title": {
+        "en": "My tasks",
+        "nb": "Mine oppgaver"
+      },
+      "root": "task_due_list",
+      "components": {
+        "task_due_list": {
+          "type": "list",
+          "view": "task.due",
+          "filters": [
+            {
+              "param": "assignee_id",
+              "label": {
+                "en": "Assignee",
+                "nb": "Ansvarlig"
+              },
+              "initial": {
+                "var": "actor.id"
+              },
+              "options": {
+                "view": "user.list",
+                "value": "id",
+                "label": "name"
+              }
+            },
+            {
+              "param": "due_by",
+              "label": {
+                "en": "Due by",
+                "nb": "Frist innen"
+              },
+              "initial": {
+                "var": "request.today"
+              }
+            }
+          ],
+          "open": {
+            "screen": "task",
+            "params": {
+              "task_id": {
+                "field": "id"
+              }
+            }
+          },
+          "empty": {
+            "en": "Nothing is due.",
+            "nb": "Ingenting har frist nå."
+          },
+          "columns": [
+            {
+              "field": "title"
+            },
+            {
+              "field": "status"
+            },
+            {
+              "field": "due_on",
+              "label": {
+                "en": "Due",
+                "nb": "Frist"
+              }
+            },
+            {
+              "field": "project.name",
+              "label": {
+                "en": "Project",
+                "nb": "Prosjekt"
+              }
+            }
+          ],
+          "sort": [
+            {
+              "field": "due_on",
+              "dir": "asc"
+            }
+          ]
+        }
+      }
+    },
+    "summary": {
+      "title": {
+        "en": "Summary",
+        "nb": "Oversikt"
+      },
+      "root": "task_summary_list",
+      "components": {
+        "task_summary_list": {
+          "type": "list",
+          "view": "task.summary",
+          "columns": [
+            {
+              "field": "status"
+            },
+            {
+              "field": "tasks",
+              "label": {
+                "en": "Tasks",
+                "nb": "Oppgaver"
+              }
+            },
+            {
+              "field": "total_cost",
+              "label": {
+                "en": "Total cost",
+                "nb": "Samlet kostnad"
+              }
+            }
+          ],
+          "sort": [
+            {
+              "field": "status",
+              "dir": "asc"
+            }
+          ]
+        }
+      }
+    },
+    "labels": {
+      "title": {
+        "en": "Labels",
+        "nb": "Merkelapper"
+      },
+      "root": "label_choice_set",
+      "components": {
+        "label_choice_set": {
+          "type": "choice_set",
+          "choice_set": "label"
         }
       }
     },

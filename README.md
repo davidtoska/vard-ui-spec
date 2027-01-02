@@ -48,7 +48,8 @@ export default ui.define({
 
 ## Made to be written by people and by AI
 
-- **Few words.** Four components that read the service (`list`, `detail`, `form`, `action`), three that do not (`group`, `text`, `link`), and four places a value can come from (`param`, `field`, `output`, `fixed`). A filter of a list is written as a field of a form is, so what you know about one is true of the other.
+- **Few words.** Five components that use the service (`list`, `detail`, `form`, `action`, `choiceSet`), three that do not (`group`, `text`, `link`), and five places a value can come from: `param`, `field`, `output`, `fixed`, and what the request knows, which is `me` and `today`. A filter of a list is written as a field of a form is, so what you know about one is true of the other.
+- **One interface for every role.** Write every button. The screens follow what the service says this user can use, and the document has no word about it.
 - **Nothing is written twice.** Types, limits and access are in the service. A label that is left out is made from the name.
 - **Every mistake has an answer.** A wrong name is marked in the editor, and `vard-ui build` says what could have been written instead: `The view does not return "titel". It has: id, title, status. Did you mean "title"?`
 - **A wrong document cannot do harm.** It is rejected before anything is shown, and a valid one can only ask the service for what the caller may have.
@@ -62,7 +63,7 @@ export default ui.define({
 | [Stability](docs/stability.md) | What you can rely on |
 | [Decisions](docs/decisions.md) | Why it is like this |
 | [Roadmap](docs/roadmap.md) | What may come, and where it is tried first |
-| [The example](examples/tasks/interface.vard-ui.ts) | Three screens of a small service, with most of the language in them |
+| [The example](examples/tasks/interface.vard-ui.ts) | Six screens of a small service, with most of the language in them |
 
 ## The command
 
@@ -76,7 +77,7 @@ vard-ui check vard-ui.json --service vard.json
 |---|---|---|
 | `--service <file>` | `build`, `check` | The vard/1 document of the service. Needed |
 | `--out <file>` | `types`, `build` | The file to write. Needed by `types`. Without it, `build` checks the interface and writes nothing |
-| `--client <name>` | `types` | Only the views and commands this client may use. Without it: those of every client |
+| `--client <name>` | `types` | Only the views, commands and choice sets this client may use. Without it: those of every client |
 | `--check` | `types`, `build` | Writes nothing, and fails when the file of `--out` is not up to date. Needs `--out` |
 | `--json` | `build`, `check` | Prints `{ valid, errors, warnings }` on stdout |
 | `-h`, `--help` | | Prints all of this |

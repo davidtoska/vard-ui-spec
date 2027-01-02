@@ -8,7 +8,8 @@ const union = (names: readonly string[]) =>
 /**
  * The text of a TypeScript file with the names of a valid vard/1 document: its views with their
  * params, fields, sort orders and relations to many rows, its commands with their inputs and
- * outputs, and its enums. With `client`, only the views and commands that client may use are in it.
+ * outputs and errors, its enums and its choice sets. With `client`, only the views, commands and
+ * choice sets that client may use are in it.
  */
 export function serviceTypes(service: VardDocument, options: { client?: string } = {}): string {
   const { client } = options;
@@ -34,12 +35,15 @@ export function serviceTypes(service: VardDocument, options: { client?: string }
     .filter(([, def]) => open(def))
     .map(([name, def]): [string, string] => [
       name,
-      `{ input: ${union(Object.keys(commandInput(service, name)))}; output: ${union(Object.keys(def.output ?? {}))} }`,
+      `{ input: ${union(Object.keys(commandInput(service, name)))}; output: ${union(Object.keys(def.output ?? {}))}; errors: ${union(Object.keys(def.errors ?? {}))} }`,
     ]);
   const enums = Object.entries<any>(service.types ?? {}).map(([name, def]): [string, string] => [
     name,
     union(def.values),
   ]);
+  const sets = Object.entries<any>(service.choice_sets ?? {})
+    .filter(([, def]) => open(def))
+    .map(([name]) => name);
   const { id, version } = service.service;
   const forClient = client === undefined ? "" : `, for the client "${client}"`;
   return `// Written by vard-ui types from the service "${id}" ${version}${forClient}. Do not edit.
@@ -50,6 +54,7 @@ export type Service = {
   views: ${lines(views)};
   commands: ${lines(commands)};
   enums: ${lines(enums)};
+  choice_sets: ${union(sets)};
 };
 `;
 }

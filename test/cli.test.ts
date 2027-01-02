@@ -102,8 +102,8 @@ test("two screens with one name are reported in the same form as the rest", () =
 
 test("an interface that is not valid writes nothing, and says where and what instead", () => {
   const source = read("interface.vard-ui.ts").replace(
-    'columns: ["name", "private"]',
-    'columns: ["nam" as "name"]',
+    /columns: \[\s*"name",\s*"private",/,
+    'columns: ["nam" as "name",',
   );
   writeFileSync(join(dir, "wrong.vard-ui.ts"), source);
   const result = run("build", "wrong.vard-ui.ts", "--service", "vard.json", "--out", "wrong.json");
@@ -111,7 +111,7 @@ test("an interface that is not valid writes nothing, and says where and what ins
   assert.equal(existsSync(join(dir, "wrong.json")), false);
   assert.equal(
     result.err,
-    'UNKNOWN_FIELD /screens/projects/components/project_list_list/columns/0/field\n  The view does not return "nam". It has: id, name, private. Did you mean "name"?\n\n1 error(s). Nothing was written.\n',
+    'UNKNOWN_FIELD /screens/projects/components/project_list_list/columns/0/field\n  The view does not return "nam". It has: id, name, private, tasks.count. Did you mean "name"?\n\n1 error(s). Nothing was written.\n',
   );
   const json = run(
     "build",
@@ -480,7 +480,7 @@ test("build names the keys as the language writes them, and check as the documen
     ],
     [
       one('text("a")', '\n  colour: "red",'),
-      'UNKNOWN_KEY /colour\n  "colour" cannot be written here. Use: interface, client, languages, start, navigation, enums, screens.\n',
+      'UNKNOWN_KEY /colour\n  "colour" cannot be written here. Use: interface, client, languages, start, navigation, enums, errors, screens.\n',
     ],
     [
       one(
@@ -491,7 +491,26 @@ test("build names the keys as the language writes them, and check as the documen
     // fixed() without a value: the writer wrote no key named value.
     [
       one('ui.list("task.list", { columns: ["title"], params: { project_id: fixed(undefined) } })'),
-      "SCHEMA /screens/projects/components/task_list_list/params/project_id\n  A value is written with param(...), field(...), output(...) or fixed(...), and fixed(...) needs a value.\n",
+      "SCHEMA /screens/projects/components/task_list_list/params/project_id\n  A value is written with param(...), field(...), output(...), me, today or fixed(...), and fixed(...) needs a value.\n",
+    ],
+    // A variable written by hand, and one that says who may do something.
+    [
+      one('ui.list("task.due", { columns: ["title"], params: { assignee_id: { var: "actor" } } })'),
+      'UNKNOWN_VARIABLE /screens/projects/components/task_due_list/params/assignee_id\n  There is no variable "actor" here. Write me for who is signed in, or today for the day.\n',
+    ],
+    [
+      one(
+        'ui.list("task.due", { columns: ["title"], params: { assignee_id: { var: "actor.role" } } })',
+      ),
+      'UNKNOWN_VARIABLE /screens/projects/components/task_due_list/params/assignee_id\n  There is no variable "actor.role" here. The service decides who may do what, and the screens follow its answer, so an interface has nothing to read the role for.\n',
+    ],
+    [
+      one('ui.list("project.list", { columns: ["name"], roles: ["admin"] })'),
+      `UNKNOWN_KEY ${list}/roles\n  "roles" is not part of the format here. There is nothing to write about who may see or do something. The service decides, and the screens leave out what this user cannot use.\n`,
+    ],
+    [
+      one('ui.choiceSet("label", { title: "Labels" })'),
+      'UNKNOWN_KEY /screens/projects/components/label_choice_set/title\n  "title" cannot be written here. Use: id.\n',
     ],
     // One mistake, one error: not one more for the place that points at the id.
     [

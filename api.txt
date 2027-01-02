@@ -6,6 +6,8 @@ export declare const param: (name: string) => Value;
 export declare const field: (path: string) => Value;
 export declare const output: (name: string) => Value;
 export declare const fixed: (value: unknown) => Value;
+export declare const me: Value;
+export declare const today: Value;
 export interface ServiceNames {
     clients: string;
     views: Record<string, {
@@ -17,8 +19,10 @@ export interface ServiceNames {
     commands: Record<string, {
         input: string;
         output: string;
+        errors: string;
     }>;
     enums: Record<string, string>;
+    choice_sets: string;
 }
 export interface Node {
     readonly id?: string;
@@ -75,7 +79,7 @@ export interface Options {
     view: string;
     params?: Record<string, Value | undefined>;
     value: string;
-    label: string;
+    label: string | string[];
 }
 export interface FormField<Input extends string = string> {
     input: Input;
@@ -114,7 +118,7 @@ export interface Screen extends ScreenInput {
 export interface InterfaceInput<S extends ServiceNames = ServiceNames> {
     interface: {
         id: string;
-        name: string;
+        name: Text;
         version: string;
         description?: string;
     };
@@ -130,6 +134,9 @@ export interface InterfaceInput<S extends ServiceNames = ServiceNames> {
         [E in keyof S["enums"]]?: {
             [V in S["enums"][E]]?: Text;
         };
+    };
+    errors?: {
+        [C in S["commands"][CommandName<S>]["errors"]]?: Text;
     };
     screens: Screen[];
 }
@@ -147,9 +154,12 @@ export interface Builders<S extends ServiceNames> {
     action<C extends CommandName<S>>(command: C, input: ActionInput<S, C>): Node;
     options<V extends ViewName<S>>(view: V, input: {
         value: S["views"][V]["fields"];
-        label: S["views"][V]["fields"];
+        label: S["views"][V]["fields"] | S["views"][V]["fields"][];
         params?: Values<S["views"][V]["params"]>;
     }): Options;
+    choiceSet(name: S["choice_sets"], options?: {
+        id?: string;
+    }): Node;
 }
 export declare function interfaceFor<S extends ServiceNames = ServiceNames>(service: {
     id: string;

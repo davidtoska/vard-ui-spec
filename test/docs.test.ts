@@ -26,7 +26,7 @@ const dir = mkdtempSync(join(root, "test", "docs-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const PRELUDE = `
-import { compile, field, fixed, group, interfaceFor, link, output, param, screen, serviceTypes, text } from "vard-ui-spec";
+import { compile, field, fixed, group, interfaceFor, link, me, output, param, screen, serviceTypes, text, today } from "vard-ui-spec";
 import { type Service, service } from "./service.ts";
 import { type Service as Orders, service as orders } from "./orders.ts";
 const ui = interfaceFor<Service>(service);

@@ -1,5 +1,17 @@
 // The web interface of the tasks service. `vard-ui build` turns it into vard-ui.json.
-import { field, fixed, group, interfaceFor, link, output, param, screen, text } from "vard-ui-spec";
+import {
+  field,
+  fixed,
+  group,
+  interfaceFor,
+  link,
+  me,
+  output,
+  param,
+  screen,
+  text,
+  today,
+} from "vard-ui-spec";
 import { type Service, service } from "./service.ts";
 
 const ui = interfaceFor<Service>(service);
@@ -8,10 +20,16 @@ const ui = interfaceFor<Service>(service);
 const users = ui.options("user.list", { value: "id", label: "name" });
 
 export default ui.define({
-  interface: { id: "tasks_web", name: "Tasks", version: "1.0.0" },
+  interface: { id: "tasks_web", name: { en: "Tasks", nb: "Oppgaver" }, version: "1.0.0" },
   client: "web",
   languages: ["en", "nb"],
-  navigation: [{ screen: "projects", label: { en: "Projects", nb: "Prosjekter" }, icon: "folder" }],
+  // The menu is written for everyone. A user who cannot change the labels is not shown that entry.
+  navigation: [
+    { screen: "projects", label: { en: "Projects", nb: "Prosjekter" }, icon: "folder" },
+    { screen: "my_tasks", label: { en: "My tasks", nb: "Mine oppgaver" }, icon: "user" },
+    { screen: "summary", label: { en: "Summary", nb: "Oversikt" }, icon: "list" },
+    { screen: "labels", label: { en: "Labels", nb: "Merkelapper" }, icon: "settings" },
+  ],
   enums: {
     TaskStatus: {
       todo: { en: "To do", nb: "Ikke startet" },
@@ -19,15 +37,71 @@ export default ui.define({
       done: { en: "Done", nb: "Ferdig" },
     },
   },
+  errors: {
+    SameStatus: {
+      en: "The task already has this status.",
+      nb: "Oppgaven har allerede denne statusen.",
+    },
+    TaskDone: {
+      en: "A task that is done cannot be changed.",
+      nb: "En oppgave som er ferdig, kan ikke endres.",
+    },
+  },
   screens: [
     screen("projects", {
       title: { en: "Projects", nb: "Prosjekter" },
       show: ui.list("project.list", {
-        columns: ["name", "private"],
+        columns: [
+          "name",
+          "private",
+          { field: "tasks.count", label: { en: "Tasks", nb: "Oppgaver" } },
+        ],
         sort: ["name"],
         open: { screen: "project", params: { project_id: field("id") } },
         empty: { en: "No projects yet.", nb: "Ingen prosjekter ennå." },
       }),
+    }),
+
+    screen("my_tasks", {
+      title: { en: "My tasks", nb: "Mine oppgaver" },
+      // What is due today or is late, for the user who is signed in. Both can be changed.
+      show: ui.list("task.due", {
+        filters: [
+          {
+            param: "assignee_id",
+            label: { en: "Assignee", nb: "Ansvarlig" },
+            initial: me,
+            options: users,
+          },
+          { param: "due_by", label: { en: "Due by", nb: "Frist innen" }, initial: today },
+        ],
+        columns: [
+          "title",
+          "status",
+          { field: "due_on", label: { en: "Due", nb: "Frist" } },
+          { field: "project.name", label: { en: "Project", nb: "Prosjekt" } },
+        ],
+        sort: ["due_on"],
+        open: { screen: "task", params: { task_id: field("id") } },
+        empty: { en: "Nothing is due.", nb: "Ingenting har frist nå." },
+      }),
+    }),
+
+    screen("summary", {
+      title: { en: "Summary", nb: "Oversikt" },
+      show: ui.list("task.summary", {
+        columns: [
+          "status",
+          { field: "tasks", label: { en: "Tasks", nb: "Oppgaver" } },
+          { field: "total_cost", label: { en: "Total cost", nb: "Samlet kostnad" } },
+        ],
+        sort: ["status"],
+      }),
+    }),
+
+    screen("labels", {
+      title: { en: "Labels", nb: "Merkelapper" },
+      show: ui.choiceSet("label"),
     }),
 
     screen("project", {

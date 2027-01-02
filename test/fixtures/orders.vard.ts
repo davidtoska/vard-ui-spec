@@ -12,6 +12,7 @@ const Customer = entity("Customer", {
 
 const Product = entity("Product", {
   fields: { name: f.string().length(1, 80) },
+  relations: { lines: hasMany("OrderLine", "product_id") },
   visibility: { ...open, open: ["name"] },
 });
 
@@ -61,6 +62,13 @@ export default defineService({
         customer: { fields: ["name"] },
         lines: { fields: ["quantity"], include: { product: { fields: ["name"] } } },
       },
+    }),
+    // Totals of related rows: how many lines there are for each quantity.
+    view("product.sales", {
+      from: Product,
+      fields: ["id", "name"],
+      include: { lines: { fields: ["quantity"], totals: { count: { op: "count" } } } },
+      sort_by: ["name"],
     }),
   ],
   commands: [

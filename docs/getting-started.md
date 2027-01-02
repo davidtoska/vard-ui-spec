@@ -16,7 +16,7 @@ The package is not on npm yet, so it is fetched from GitHub and built on your ma
 npx --no-install vard-ui types vard.json --client web --out service.ts
 ```
 
-`service.ts` has the name of every view and command the client `web` may use, with their fields, params and inputs, and the rows of the relations that a view brings along. Without `--client` it has those of every client. Run it again when the service changes, and when you install a new version of this package. Do not edit the file.
+`service.ts` has the name of every view and command the client `web` may use, with their fields, params, inputs and errors, the rows of the relations that a view brings along, and the choice sets. Without `--client` it has those of every client. Run it again when the service changes, and when you install a new version of this package. Do not edit the file.
 
 ## 3. Write the interface
 

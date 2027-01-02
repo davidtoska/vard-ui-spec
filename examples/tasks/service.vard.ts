@@ -8,15 +8,24 @@ import {
   entity,
   enumType,
   f,
+  hasMany,
   view,
   write,
 } from "vard-spec";
 
 const Status = enumType("TaskStatus", ["todo", "in_progress", "done"]);
-const label = choiceSet("label", { managed_by_roles: ["admin"] });
+// The labels that the service starts with. Those with the role admin can change them in the screen.
+const label = choiceSet("label", {
+  managed_by_roles: ["admin"],
+  options: [
+    { key: "bug", label: "Bug", color: "#b3261e" },
+    { key: "idea", label: "Idea", color: "#0a66c2" },
+  ],
+});
 
 const Project = entity("Project", {
   fields: { name: f.string().length(1, 80), private: f.bool().default(false) },
+  relations: { tasks: hasMany("Task", "project_id") },
   visibility: {
     row: allow.any(allow.role("admin"), allow.owner(), allow.where(e.eq("row.private", false))),
     open: ["name", "private"],
@@ -60,7 +69,7 @@ const User = entity("User", {
 const taskFields = ["id", "version", "title", "status", "due_on", "cost", "assignee_id"] as const;
 
 export default defineService({
-  service: { id: "tasks", name: "Tasks", version: "1.0.0" },
+  service: { id: "tasks", name: "Tasks", version: "1.0.0", time_zone: "Europe/Oslo" },
   clients: {
     web: { label: "Web", auth: "session", actor_kind: "user", default_exposed: true },
     assistant: { label: "AI assistant", auth: "api_key", actor_kind: "agent" },
@@ -70,11 +79,17 @@ export default defineService({
   choice_sets: [label],
   entities: [User, Project, Task],
   views: [
-    view("project.list", { from: Project, fields: ["id", "name", "private"], sort_by: ["name"] }),
+    view("project.list", {
+      from: Project,
+      fields: ["id", "name", "private"],
+      // One number for each project: how many tasks it has.
+      include: { tasks: { fields: [], totals: { count: { op: "count" } } } },
+      sort_by: ["name"],
+    }),
     view("user.list", { from: User, fields: ["id", "name"], sort_by: ["name"] }),
     view("task.list", {
       from: Task,
-      params: { project_id: f.uuid(), status: f.enum(Status).optional() },
+      params: { project_id: f.ref(Project), status: f.enum(Status).optional() },
       where: [
         e.eq("row.project_id", "param.project_id"),
         e.given("param.status", e.eq("row.status", "param.status")),
@@ -86,10 +101,30 @@ export default defineService({
     }),
     view("task.get", {
       from: Task,
-      params: { task_id: f.uuid() },
+      params: { task_id: f.ref(Task) },
       where: e.eq("row.id", "param.task_id"),
       fields: [...taskFields, "project_id", "label_id", "attachment"],
       include: { assignee: { fields: ["name"] }, project: { fields: ["name"] } },
+    }),
+    // What one person has left to do. due_by leaves out those that are due later, or have no date.
+    view("task.due", {
+      from: Task,
+      params: { assignee_id: f.ref("User"), due_by: f.date().optional() },
+      where: [
+        e.eq("row.assignee_id", "param.assignee_id"),
+        e.neq("row.status", "done"),
+        e.given("param.due_by", e.lte("row.due_on", "param.due_by")),
+      ],
+      fields: ["id", "version", "title", "status", "due_on"],
+      include: { project: { fields: ["name"] } },
+      sort_by: ["due_on"],
+    }),
+    // A report: one row for each status.
+    view("task.summary", {
+      from: Task,
+      fields: ["status"],
+      totals: { tasks: { op: "count" }, total_cost: { op: "sum", field: "cost" } },
+      sort_by: ["status"],
     }),
     view("task.export", {
       from: Task,
@@ -104,7 +139,7 @@ export default defineService({
         project_id: Task.fields.project_id,
         title: Task.fields.title,
         due_on: Task.fields.due_on.optional(),
-        assignee_id: f.uuid().nullable().optional(),
+        assignee_id: f.ref("User").nullable().optional(),
         label_id: f.choice(label).nullable().optional(),
       },
       output: { task_id: f.uuid() },
@@ -117,15 +152,18 @@ export default defineService({
         task_id: f.ref(Task),
         title: Task.fields.title,
         due_on: Task.fields.due_on,
-        assignee_id: f.uuid().nullable(),
+        assignee_id: f.ref("User").nullable(),
       },
       target: { entity: Task, by: "task_id", check_version: true },
+      errors: { TaskDone: { status: 409, when: e.eq("target.status", "done") } },
       writes: [write.update(Task, "title", "due_on", "assignee_id")],
     }),
     command("task.setStatus", {
       access: allow.authenticated(),
       input: { task_id: f.ref(Task), status: f.enum(Status) },
       target: { entity: Task, by: "task_id", check_version: true },
+      // The button "Done" is then only shown for a task that is not done.
+      errors: { SameStatus: { status: 409, when: e.eq("target.status", "input.status") } },
       writes: [write.update(Task, "status")],
     }),
     command("task.attach", {

@@ -3,7 +3,8 @@
   "service": {
     "id": "tasks",
     "name": "Tasks",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "time_zone": "Europe/Oslo"
   },
   "clients": {
     "web": {
@@ -34,6 +35,18 @@
     "label": {
       "managed_by_roles": [
         "admin"
+      ],
+      "options": [
+        {
+          "key": "bug",
+          "label": "Bug",
+          "color": "#b3261e"
+        },
+        {
+          "key": "idea",
+          "label": "Idea",
+          "color": "#0a66c2"
+        }
       ],
       "clients": [
         "web"
@@ -86,6 +99,12 @@
         "private": {
           "type": "bool",
           "default": false
+        }
+      },
+      "relations": {
+        "tasks": {
+          "target": "Task",
+          "foreign_key": "project_id"
         }
       },
       "visibility": {
@@ -222,7 +241,17 @@
       "from": "Project",
       "clients": [
         "web"
-      ]
+      ],
+      "include": {
+        "tasks": {
+          "fields": [],
+          "totals": {
+            "count": {
+              "op": "count"
+            }
+          }
+        }
+      }
     },
     "user.list": {
       "fields": [
@@ -258,7 +287,8 @@
       ],
       "params": {
         "project_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Project"
         },
         "status": {
           "type": "TaskStatus",
@@ -332,7 +362,8 @@
       ],
       "params": {
         "task_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Task"
         }
       },
       "where": {
@@ -356,6 +387,103 @@
           ]
         }
       }
+    },
+    "task.due": {
+      "fields": [
+        "id",
+        "version",
+        "title",
+        "status",
+        "due_on"
+      ],
+      "sort_by": [
+        "due_on"
+      ],
+      "from": "Task",
+      "clients": [
+        "web"
+      ],
+      "params": {
+        "assignee_id": {
+          "type": "uuid",
+          "references": "User"
+        },
+        "due_by": {
+          "type": "date",
+          "optional": true
+        }
+      },
+      "where": {
+        "op": "and",
+        "args": [
+          {
+            "op": "eq",
+            "left": {
+              "var": "row.assignee_id"
+            },
+            "right": {
+              "var": "param.assignee_id"
+            }
+          },
+          {
+            "op": "neq",
+            "left": {
+              "var": "row.status"
+            },
+            "right": {
+              "lit": "done"
+            }
+          },
+          {
+            "op": "or",
+            "args": [
+              {
+                "op": "is_null",
+                "arg": {
+                  "var": "param.due_by"
+                }
+              },
+              {
+                "op": "lte",
+                "left": {
+                  "var": "row.due_on"
+                },
+                "right": {
+                  "var": "param.due_by"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "include": {
+        "project": {
+          "fields": [
+            "name"
+          ]
+        }
+      }
+    },
+    "task.summary": {
+      "fields": [
+        "status"
+      ],
+      "totals": {
+        "tasks": {
+          "op": "count"
+        },
+        "total_cost": {
+          "op": "sum",
+          "field": "cost"
+        }
+      },
+      "sort_by": [
+        "status"
+      ],
+      "from": "Task",
+      "clients": [
+        "web"
+      ]
     },
     "task.export": {
       "clients": [
@@ -390,7 +518,8 @@
       "idempotency": "optional",
       "input": {
         "project_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Project"
         },
         "title": {
           "type": "string",
@@ -407,7 +536,8 @@
         "assignee_id": {
           "type": "uuid",
           "nullable": true,
-          "optional": true
+          "optional": true,
+          "references": "User"
         },
         "label_id": {
           "type": "uuid",
@@ -441,6 +571,20 @@
       "emits": []
     },
     "task.update": {
+      "errors": {
+        "TaskDone": {
+          "status": 409,
+          "when": {
+            "op": "eq",
+            "left": {
+              "var": "target.status"
+            },
+            "right": {
+              "lit": "done"
+            }
+          }
+        }
+      },
       "access": {
         "permit": [
           {
@@ -461,7 +605,8 @@
       "idempotency": "optional",
       "input": {
         "task_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Task"
         },
         "title": {
           "type": "string",
@@ -476,11 +621,11 @@
         },
         "assignee_id": {
           "type": "uuid",
-          "nullable": true
+          "nullable": true,
+          "references": "User"
         }
       },
       "output": {},
-      "errors": {},
       "target": {
         "entity": "Task",
         "by": "task_id",
@@ -499,6 +644,20 @@
       "emits": []
     },
     "task.setStatus": {
+      "errors": {
+        "SameStatus": {
+          "status": 409,
+          "when": {
+            "op": "eq",
+            "left": {
+              "var": "target.status"
+            },
+            "right": {
+              "var": "input.status"
+            }
+          }
+        }
+      },
       "access": {
         "permit": [
           {
@@ -519,14 +678,14 @@
       "idempotency": "optional",
       "input": {
         "task_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Task"
         },
         "status": {
           "type": "TaskStatus"
         }
       },
       "output": {},
-      "errors": {},
       "target": {
         "entity": "Task",
         "by": "task_id",
@@ -563,7 +722,8 @@
       "idempotency": "optional",
       "input": {
         "task_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Task"
         },
         "attachment": {
           "type": "file",
@@ -614,7 +774,8 @@
       "idempotency": "optional",
       "input": {
         "task_id": {
-          "type": "uuid"
+          "type": "uuid",
+          "references": "Task"
         }
       },
       "output": {},

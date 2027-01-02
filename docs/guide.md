@@ -6,24 +6,26 @@ Everything in the language, in the order you need it. The examples use the servi
 
 ```ts
 ui.define({
-  interface: { id: "tasks_web", name: "Tasks", version: "1.0.0" },
+  interface: { id: "tasks_web", name: { en: "Tasks", nb: "Oppgaver" }, version: "1.0.0" },
   client: "web",
   languages: ["en", "nb"],
   start: "projects",
   navigation: [{ screen: "projects", label: { en: "Projects", nb: "Prosjekter" }, icon: "folder" }],
   enums: { TaskStatus: { todo: { en: "To do", nb: "Ikke startet" }, done: "Done" } },
+  errors: { TaskDone: { en: "A task that is done cannot be changed.", nb: "En ferdig oppgave kan ikke endres." } },
   screens: [screen("projects", { title: "Projects", show: text("Nothing yet.") })],
 });
 ```
 
 | Key | Meaning |
 |---|---|
-| `interface` | The `id`, `name` and `version` of the interface itself |
+| `interface` | The `id`, `name` and `version` of the interface itself. `name` is a text, as a title is |
 | `client` | The client of the service that this interface is. One interface is one client |
 | `languages` | The languages of the texts. Default `["en"]` |
 | `start` | The first screen. Default: the first in `screens` |
 | `navigation` | The menu. Only screens without params can be in it |
 | `enums` | Labels for the values of enums. A value without one is shown as it is written |
+| `errors` | What the user reads when a command stops, for each [code the commands declare](#texts-for-errors) |
 | `screens` | The screens |
 
 Export it as the default of the file. `compile(...)` turns it into the document, and `vard-ui build` does that for you.
@@ -39,9 +41,35 @@ text({ en: "Nothing yet.", nb: "Ingenting ennå." });
 
 Every text must be there in the first language of `languages`. An object without it is the error `MISSING_TEXT`, and nothing is built. An object that lacks one of the other languages is the warning `MISSING_TRANSLATION`, and the first language is shown instead.
 
-The renderer shows the language in `languages` that fits the user best, and the first when none does. The format does not say how the user changes the language: that is up to the renderer, and a document cannot say it.
+The renderer shows the language the user chose. Otherwise it is the one in `languages` that fits the user best, and the first when none does. How the user chooses is up to the renderer, and a document cannot say it.
 
 A label you leave out is made from the name: the column `due_on` gets `Due on`, and `assignee.name` gets `Assignee name`. Write a label when that is not good enough.
+
+### Texts for errors
+
+A command of the service can declare errors of its own, such as `TaskDone`. `errors` says what the user reads when a command stops with one of them:
+
+```ts
+ui.define({
+  interface: { id: "tasks_web", name: "Tasks", version: "1.0.0" },
+  client: "web",
+  errors: { TaskDone: "A task that is done cannot be changed.", SameStatus: "The task already has this status." },
+  screens: [screen("projects", { title: "Projects", show: text("Nothing yet.") })],
+});
+```
+
+The codes of each command are its `errors` in `service.ts`. Say what the user can do about it, and not the code. Without a text, the user reads the general one of the service, which is in one language. Errors of the standard, such as a text that is too long, an e-mail address that is in use or a row that someone else has changed, have words in the renderer: writing `VersionConflict` here is the error `UNKNOWN_ERROR`.
+
+## What the user can use
+
+**Write every button and every screen, in one interface. The user sees those they can use.** The renderer asks the service what this caller can use, and the screens follow the answer. There is nothing to write about it:
+
+- A list or a detail of a view that is closed to the user is not shown, and neither is a form or an action of a command that is.
+- A button with `values` is shown when the service says yes to those values. "Delete" is then only on the rows this user may delete, and "Done" only on those that are not done, when the command has a `when` that says so.
+- A tab, a group, a screen and an entry in the menu that have nothing left the user can use are not shown. When the first screen is closed, the first one in the menu that is open takes its place.
+- A field the user may not read is left out of the detail, and a column is left out when every row lacks it.
+
+So two roles do not need two interfaces, and a button that shows for the wrong user is a rule to change in the service: `access`, `visibility`, or a `when` on an error of the command. The service still checks every command in full, whatever was shown.
 
 ## Screens
 
@@ -64,17 +92,40 @@ A value says where something comes from.
 | `param("project_id")` | A param of the screen | Everywhere in the screen |
 | `field("id")` | A field of the row | In `open` and `rowActions` of a list, and in `actions` of a detail. Never in a filter, and never a field of `rows` |
 | `output("task_id")` | A field of the output of the command | In the params of `after` |
+| `me` | Who is signed in: the id of the `User`, a `uuid` | Everywhere, also in a filter |
+| `today` | The day, a `date`, in the `time_zone` of the service | Everywhere, also in a filter |
 | `fixed("done")` | A fixed value | Everywhere |
 
 A value must have the type of what it is given to. `field("title")` cannot be given to a `uuid`.
 
 The editor does not check a value. `field("titel")`, `param("nothing")`, `output("id")` and `fixed("7")` for an `int` are all accepted by the types, since a value does not know where it is used. `vard-ui build` checks each of them: the name, the type, and whether the value can stand where it is. See [What the editor checks, and what only the build checks](#what-the-editor-checks-and-what-only-the-build-checks).
 
-A value can turn out to be `null` when the screen runs, such as `field("assignee_id")` of a task without an assignee:
+`me` and `today` are values, and not functions: write `me`, without parentheses.
+
+```ts
+ui.list("task.due", {
+  filters: [
+    { param: "assignee_id", initial: me, options: ui.options("user.list", { value: "id", label: "name" }) },
+    { param: "due_by", initial: today },
+  ],
+  columns: ["title", "due_on"],
+});
+```
+
+- They check nothing. A button "Take it" can send `assignee_id: me`, and the service decides whether that is allowed. What a user may only see of their own is a rule in the service, and not a param with `me`.
+- `today` needs `time_zone` in the service, or the build stops with `UNKNOWN_VARIABLE`. It is the day of the service, and not of the user's machine.
+- There is no value for now, and none for tomorrow. Give the param or the input a `default` in the service, such as `f.date().default(e.today(14))`, and the filter or the field starts with it. That is also the best place for today, when every screen should start with it.
+- There is no value for the role of the user: see [what the user can use](#what-the-user-can-use).
+- To show the name of the user, use a detail of a view that takes the id of a user, with `me` as its param.
+
+A value can turn out to be `null` when the screen runs, such as `field("assignee_id")` of a task without an assignee, or `me` for a caller who is not signed in:
 
 - A way to another screen with a `null` for one of its params is not offered: a link with it is not shown.
 - An action or a form with a `null` in `values`, for an input that does not take `null`, is shown and cannot be used.
-- An `initial` that is `null` gives an empty field.
+- A view with a `null` in `params`, for a param that does not take `null`, is not asked. The list then shows `empty`, and never the rows of everyone.
+- An `initial` that is `null` gives an empty field, or an empty filter.
+
+A field that the user may not read is not `null`: it is left out of the row. A form field that starts with it is empty and is not sent until the user fills it in, so that a stored value is not replaced unseen. In `values` and in a way it works as the `null` above.
 
 A way to another screen is the name of the screen, and a value for each of its params:
 
@@ -113,6 +164,7 @@ ui.list("task.list", {
 - `open` is where a row leads, and `rowActions` are forms, actions and links shown with each row. Both can read the row with `field(...)`. In the document, and in the path of an error, `rowActions` is `row_actions`. Write `rowActions`: the build refuses `row_actions` in the TypeScript file.
 - How a field is shown follows its type in the service: a `bool` as yes or no, an enum as the label of its value, a list as its values after each other, and `null` as nothing. A `file` field is shown as the name of the file, with a way to download it when the row has its `id`. So a view that returns a file must return `id` too, or the name is only a text. The same holds in a detail, and in `rows`, where the row is the related row: its include must have `id` among its fields.
 - The list offers the next page by itself, as long as the view has more rows.
+- A view with [totals](#reports-and-totals) is shown as any other: a total is a column.
 
 ### Filters
 
@@ -137,14 +189,16 @@ ui.list("task.list", {
 |---|---|
 | `param` | The param of the view |
 | `label` | A text. Without it the label is made from the name: `Project id` |
-| `initial` | The value the filter starts with: `param(...)` of the screen, or `fixed(...)`. Never `field(...)` or `output(...)`: a filter is there before any row and any command |
+| `initial` | The value the filter starts with: `param(...)` of the screen, `me`, `today` or `fixed(...)`. Never `field(...)` or `output(...)`: a filter is there before any row and any command |
 | `options` | Lets the user choose among the rows of a view, made by `ui.options` as for a form field. `value` must have the type of the param |
 
 - How a filter is filled in follows the type of the param, as a form field follows its input: an enum is one of its values, a `date` is a date field, a number is a number field, and a `decimal` is sent as text. A param that is a list is filled in as values that can be added and removed.
 - A `bool` is a switch, or one of three choices when it may be `null`. A `bool` that may be left out is not sent until the user sets it, so a filter for such a param has three states: not set, yes and no. It is not a plain switch with two. How the three are drawn is up to the renderer.
 - A filter the user left empty is not sent. A filter with `initial` is sent from the first request.
+- A filter for a param with a `default` in the service, and without `initial`, starts with that default. It cannot be emptied, unless the param may be `null`, and is then sent as `null`.
+- The filters are as the user left them when the user comes back to the screen.
 - A param the view needs can be a filter only when it has `initial`. The user can change such a filter, and cannot empty it. Here the list starts with the project the screen was opened with, and the user may choose another.
-- A `uuid` param needs `options`, or the user would have to type the id. The validator warns with `NO_OPTIONS`.
+- A `uuid` param needs `options`, or the user would have to type the id. The validator warns with `NO_OPTIONS`, and names the views that have the rows when the service says what the param refers to.
 - A filter has no `help`, and cannot depend on another filter.
 
 ## detail
@@ -208,8 +262,27 @@ shop.detail("order.get", {
 
 - Only a relation to many rows of the row itself is in `relations`. `customer` is a relation to one row, so `customer.name` is among the `fields`. A view without such an include has `relations: {}`, and its detail cannot have `rows`: add the include to the view in the service.
 - `columns` are fields of one related row, by their path in it: `quantity`, and `product.name` for what the include itself brings along. A field of the order, such as `number`, is not one of them.
-- All the rows the view returned are shown, in the order the view gave them. The view decides how many there are, and in which order.
+- All the rows the view returned are shown, in the order the view gave them. The view decides how many there are, and in which order. When there are as many as the `limit` of the include, the user is told that there may be more.
 - The rows are only shown. There are no pages, no filters, no order to choose, no `open` and no actions on them, and `field(...)` cannot read them. A table that needs any of that is a `list` with a view of its own, on a screen the row leads to.
+
+## Reports and totals
+
+A view in the service can count and sum with `totals`. To an interface they are ordinary fields, so there is no new word to learn. A report is a `list`, a grand total is a `detail`, and a number for each row is a column:
+
+```ts
+ui.list("task.summary", {
+  columns: ["status", { field: "tasks", label: "Tasks" }, { field: "total_cost", label: "Total cost" }],
+  sort: ["status"],
+});
+ui.list("project.list", { columns: ["name", { field: "tasks.count", label: "Tasks" }] });
+```
+
+- `task.summary` has one row for each status, with how many tasks there are and what they cost.
+- `tasks.count` is a total of an include with no fields of its own, which gives one number for each project. It is among the `fields` of the view in `service.ts`. Such an include has no rows, and cannot be in `rows`.
+- An include with both fields and totals gives one row for each group. Those are shown with [`rows`](#rows), with the totals among the `columns`.
+- Only what the user may see is counted. A sum is left out of the row when the user may not read all that is behind it, and is then shown as a field that was left out.
+- A total beside a list does not follow the filters the user sets in that list. A report with filters is a list over a grouped view, with filters of its own.
+- An interface cannot count or sum by itself. When no view has the number, add `totals` to one in the service.
 
 ## form
 
@@ -235,13 +308,19 @@ ui.form("task.create", {
 - `fields` are the inputs the user fills in. The type of each, its limits and whether it may be left out come from the command.
 - `values` are the inputs the user does not fill in. Every input the command needs must be in one of the two.
 - `options` lets the user choose among the rows of a view. `value` is the field that is sent. A view with params gets them as in a list: `ui.options("task.list", { value: "id", label: "title", params: { project_id: param("project_id") } })`. They cannot come from another field of the form.
-- `initial` is what a field starts with: `field(...)` of the row, `param(...)` or `fixed(...)`. Without it, a field starts with the `default` of its input, when the input has one.
+- `label` of `ui.options` is the field that is shown, or a list of two or three: `ui.options("task.list", { value: "id", label: ["title", "due_on"], params: { project_id: param("project_id") } })`. They are shown after each other, and one that is `null` is passed over. Use it when one field does not tell the rows apart. The rows are asked for in the order of the first of them, when the view can be sorted by it.
+- `options` of another kind than the input takes, such as projects for an input that refers to a user, is the warning `WRONG_OPTIONS`. It is given when the service says what the input refers to: `f.ref(User)` and not `f.uuid()`.
+- `initial` is what a field starts with: `field(...)` of the row, `param(...)`, `me`, `today` or `fixed(...)`. Without it, a field starts with the `default` of its input, when the input has one, also when that is the day or the time of the request.
 - An input that may be left out is left out when the field is empty. A field that started with a value from `initial`, and that the user emptied, is sent as `null` when the input may be `null`. That is how a form empties a value that is stored.
+- An empty field for an input with a `default` is never left out, since the service would fill in the default. It is sent as `null` when the input may be `null`, and is otherwise an error at the field.
+- A list, such as tags, is filled in as values that can be added and removed, and `field("tags")` can be its `initial`. A list that the user emptied is sent as an empty list.
+- A text field has several lines when the `max_len` of the input is above 200. There is no key for it.
+- The user is told that the command went well. There is nothing to write for it.
 - `submit` is the text of the button, and `confirm` is a text the user must agree to before the command runs, as in an action. Use it for what cannot be undone.
 - A form needs at least one field. A command where the user fills in nothing is an `action`.
-- An input with a choice set, such as `label_id`, offers the options of the set by itself.
+- An input with a choice set, such as `label_id`, offers the options of the set by itself. To let the user change the options, see [choiceSet](#choiceset).
 - A file input is a field. The user uploads the file. Nothing can be given to it in `values` or `initial`.
-- A view that gives `options` should return few rows. The renderer must let the user reach every row, and the format does not say how: with a search, with pages, or by reading everything. The renderer of vard-app reads every page of the view before it shows the choices. There is no key for a limit, and none for a search.
+- A view that gives `options` should return few rows. The renderer must let the user reach every row, and the format does not say how: with a search, with pages, or by reading everything. There is no key for a limit, and none for a search.
 
 A form that changes a row starts with the values of the row. Put it in the `actions` of a detail, and give each field its `initial`:
 
@@ -281,6 +360,20 @@ ui.action("task.delete", {
 
 `emphasis` of an action and of a form is `"normal"` (default), `"primary"` or `"danger"`. There are no other values: a colour is not one.
 
+## choiceSet
+
+The options of a choice set of the service, which the user can add to, change, put in another order, archive and bring back. It is the whole screen for it:
+
+```ts
+screen("labels", { title: { en: "Labels", nb: "Merkelapper" }, show: ui.choiceSet("label") });
+```
+
+- The sets of the client are `choice_sets` in `service.ts`.
+- There is nothing more to write than an `id`. A title comes from the screen, or from a `group` around it.
+- Only those with a role in `managed_by_roles` of the set are shown it. Put the screen in the menu: it is not there for anyone else.
+- An option cannot be deleted, and its key cannot be changed, since rows that are stored point at it. It is archived, and can then not be chosen any more.
+- A field of a form that uses the set does not need this: it offers the options by itself, to everyone.
+
 ## group, text and link
 
 ```ts
@@ -302,7 +395,7 @@ The icons are `add`, `archive`, `back`, `calendar`, `check`, `close`, `delete`, 
 
 ## Ids
 
-Every component gets an id in the document. It is made from what the component is: the list of `task.list` is `task_list_list`, and the form of `task.create` is `task_create_form`. A second one of the same kind gets `_2`. Give `id` to choose it yourself, for a component whose id should stay the same when others are added. Two components of a screen cannot be given the same `id`, and a component that is given the id another would have made for itself takes it, so that the other gets `_2`:
+Every component gets an id in the document. It is made from what the component is: the list of `task.list` is `task_list_list`, and the form of `task.create` is `task_create_form`, and the choice set `label` is `label_choice_set`. A second one of the same kind gets `_2`. Give `id` to choose it yourself, for a component whose id should stay the same when others are added. Two components of a screen cannot be given the same `id`, and a component that is given the id another would have made for itself takes it, so that the other gets `_2`:
 
 ```ts
 group([text("Hello")], { id: "page" });
@@ -314,13 +407,17 @@ These are not in the language, and not in the format. Do not look for a way arou
 
 | Not there | Because |
 |---|---|
-| Who may see a screen or a button | The service decides, for every request. A button the caller may not use gives the error of the service |
+| Who may see a screen or a button, such as `roles` or `hidden` | The service decides, and the screens [follow its answer](#what-the-user-can-use). Write them all |
 | The type, the limits or the default of an input | The command has them |
-| Conditions, such as a field shown only when another is set | A document has no code |
+| Conditions, such as a field shown only when another is set | A document has no code. A button that only makes sense in one state has a `when` in the service, and is then only shown there |
 | Colours, sizes, CSS and HTML | The renderer has them. Use `emphasis`, `tone`, `layout` and `density` |
 | A new kind of component | The list is closed, so that every renderer can show every document |
-| A value for now or today, or for the user who is signed in | A value is a param, a field, an output or fixed. It is an open question of the format |
-| A title with a value in it, the total of a list, or options that depend on another field | Open questions of the format too. Say that you needed it, as described in [Reporting what was in the way](#reporting-what-was-in-the-way) |
+| A value for now, for another day than today, or for the role of the user | A `default` in the service covers the first two, and the third is for the service to use. See [values](#values) |
+| A count or a sum | The view has it, as `totals` in the service. See [reports and totals](#reports-and-totals) |
+| A title with a value in it | Put a detail under the title |
+| Actions on the `rows` of a detail | Use a list with a view of its own |
+| An option of a choice set, named by its key | It can be archived. Use an enum in the service when a screen depends on the value |
+| Options that depend on another field, a param of a screen that is a `decimal`, the output of a command on the screen, files shown as pictures | Not yet: they may come in a later version. Say that you needed it, as described in [Reporting what was in the way](#reporting-what-was-in-the-way) |
 
 ## Mistakes that are easy to make
 
@@ -336,8 +433,16 @@ These are not in the language, and not in the format. Do not look for a way arou
 | A `uuid` input as a plain field, or a `uuid` param as a plain filter | The warning `NO_OPTIONS` | Give it `options`. An input can instead get a value in `values`, and a param in `params` |
 | A fixed value of the wrong type, such as `fixed("1")` for an `int` | `WRONG_VALUE` | `fixed(1)` |
 | A param the view needs, in `filters` without `initial` | `MISSING_PARAM` | Give it a value in `params`, or give the filter `initial` |
+| `today` with a service that has no `time_zone` | `UNKNOWN_VARIABLE`, with what to add to the service | Add `time_zone` to the service, such as `"Europe/Oslo"`. Ask a person first |
+| `me()` or `today()` | `vard-ui build` stops with `Cannot load ...: me is not a function` | `me` and `today`, without parentheses |
+| `roles`, `hidden` or another key about access | `UNKNOWN_KEY`: there is nothing to write | Leave it out. The screens follow the service |
+| A code in `errors` that no command of the client declares, or a code of the standard | `UNKNOWN_ERROR`, with the codes there are | Use the codes in `service.ts` |
+| A choice set the service does not have, or that is for another client | `UNKNOWN_CHOICE_SET` or `NOT_FOR_CLIENT` | Use a name in `choice_sets` of `service.ts` |
+| `options` with the rows of another entity than the input or the param refers to | The warning `WRONG_OPTIONS` | Choose among the rows of the entity it names |
+| `expected_version` as a field of a form | The warning `VERSION_FIELD` | Give it `field("version")` in `values` |
+| A file in `columns`, `fields` or `rows`, without the `id` of its row in the view | The warning `NO_DOWNLOAD` | Add `id` to the view or the include in the service |
 | A param in `filters` twice, or in `filters` and in `params` | `PARAM_TWICE` | Keep one of them |
-| `field(...)` as the `initial` of a filter | `ROW_NEEDED` | `param(...)` or `fixed(...)`. A filter has no row |
+| `field(...)` as the `initial` of a filter | `ROW_NEEDED` | `param(...)`, `me`, `today` or `fixed(...)`. A filter has no row |
 | A form without fields | `SCHEMA`: `fields` must not be empty | Use an `action` |
 | A string, `undefined` or `ui.options(...)` where a component goes | `vard-ui build` stops with `In the screen ... is not a component` | Give it a component. To leave one out, leave it out of the list |
 | A text without the first language | The error `MISSING_TEXT`. Nothing is built | Write it in the first language of `languages` |
@@ -351,8 +456,8 @@ These are not in the language, and not in the format. Do not look for a way arou
 
 The language is made so that an AI can write an interface, and so that a wrong one is found before it is shown. Give the AI this page, `service.ts` and the [example](../examples/tasks/interface.vard-ui.ts), and this way of working:
 
-1. Run `vard-ui types vard.json --client <client> --out service.ts`, and read `service.ts`. Use only the names in it: for each view its `params`, its `fields`, what it can be sorted by, and its `relations` to many rows with the fields of their rows, and for each command its `input` and `output`. It has names and no types: read `vard.json` for the type of a param or an input, and for which of them are needed.
-2. Write `interface.vard-ui.ts` with one `screen(...)` at a time.
+1. Run `vard-ui types vard.json --client <client> --out service.ts`, and read `service.ts`. Use only the names in it: for each view its `params`, its `fields`, what it can be sorted by, and its `relations` to many rows with the fields of their rows, and for each command its `input`, its `output` and its `errors`. Its `choice_sets` are those the client can use. It has names and no types: read `vard.json` for the type of a param or an input, and for which of them are needed.
+2. Write `interface.vard-ui.ts` with one `screen(...)` at a time. Write what every role needs, in the same interface, and nothing about who may use it. Give each code in `errors` a text.
 3. Run `vard-ui build interface.vard-ui.ts --service vard.json --json`. Without `--out` it checks the interface and writes nothing, so it can be run as often as needed. For each error, read the `code`, the `path` and the `message`. The message lists the names that exist, and names a key as it is written here. The path leads into the document: `/screens/project/components/task_list_list/filters/0` is the first filter of the list of `task.list` on the screen `project`. `vard-ui build` does not check the types of the TypeScript file, so a name the editor would have marked is found here instead. Add `--out vard-ui.json` to write the document when it is valid.
 4. Repeat until the result is valid and has no warnings. A warning that only a change to the service can remove, such as `NO_OPTIONS` when no view lists the rows to choose among, is left, and told to a person.
 5. Never edit `vard-ui.json` or `service.ts` by hand, and never change the service to make a screen build without asking a person.
@@ -365,7 +470,8 @@ The types are a help, and the validator decides. Run both when you can: `tsc` fo
 | | The editor and `tsc` | `vard-ui build` |
 |---|---|---|
 | The name of a view, a command and the client | yes | yes |
-| A column, a field of a detail, a param of a view, an input, a field of `sort`, a relation and a column of `rows`, a value of an enum in `enums` | yes | yes |
+| A column, a field of a detail, a param of a view, an input, a field of `sort`, a relation and a column of `rows`, a value of an enum in `enums`, a choice set, each field in the `label` of `options` | yes | yes |
+| A code in `errors` | yes, when the client has a command with one | yes |
 | A key that does not exist, such as `colums` | yes | yes |
 | The name in `field(...)`, `param(...)` and `output(...)`, and whether it can stand there | no | yes |
 | The type of a value, such as `fixed("7")` for an `int` | no | yes |
@@ -408,5 +514,5 @@ The command is all most people need. The same is there as functions:
 | Function | Does |
 |---|---|
 | `compile(interface)` | Turns what `ui.define` gave into the vard-ui/1 document. It does not check it: give the document and the service to `validate` of vard-ui-format |
-| `serviceTypes(service, { client })` | The text of `service.ts`, from a valid vard/1 document. Without `client`, it has the views and commands of every client |
+| `serviceTypes(service, { client })` | The text of `service.ts`, from a valid vard/1 document. Without `client`, it has the views, commands and choice sets of every client |
 | `interfaceFor(service)` | Without `<Service>`, every name is accepted, and only the validator finds a wrong one |
