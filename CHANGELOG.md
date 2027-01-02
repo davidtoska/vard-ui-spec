@@ -2,7 +2,7 @@
 
 vard-ui-spec and vard-ui-format always have the same version.
 
-## Unreleased
+## 0.3.0 (2027-01-02)
 
 What twenty applications needed and an interface could not say, and what the first round of interfaces written by AI met on the way. The [changelog of vard-ui-format](https://github.com/davidtoska/vard-ui-format/blob/main/CHANGELOG.md) says what each part means, and how the screens now follow what the service says the user can use.
 

@@ -1,6 +1,6 @@
 {
   "name": "vard-ui-spec",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Write a vard-ui/1 interface in TypeScript: the language and the vard-ui command.",
   "license": "MIT",
   "author": "David Toska",
@@ -45,13 +45,13 @@
     "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm api --check && pnpm example --check && pnpm test"
   },
   "dependencies": {
-    "vard-format": "github:davidtoska/vard-format#v0.3.0",
-    "vard-ui-format": "github:davidtoska/vard-ui-format#v0.2.0"
+    "vard-format": "github:davidtoska/vard-format#v0.4.0",
+    "vard-ui-format": "github:davidtoska/vard-ui-format#v0.3.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@types/node": "^22.18.0",
     "typescript": "^7.1.2",
-    "vard-spec": "github:davidtoska/vard-spec#v0.3.0"
+    "vard-spec": "github:davidtoska/vard-spec#v0.4.0"
   }
 }

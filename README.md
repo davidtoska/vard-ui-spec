@@ -6,7 +6,7 @@ You write screens as trees of a few components. `vard-ui build` turns them into 
 
 > **The goal is to freeze this language.** At 1.0.0 the language, the `vard-ui` command and everything in [`api.txt`](api.txt) are locked. See [stability](docs/stability.md).
 >
-> Status: 0.2.0, a draft. It always has the same version as vard-ui-format, and both are frozen together. See the [changelog](CHANGELOG.md).
+> Status: 0.3.0, a draft. It always has the same version as vard-ui-format, and both are frozen together. See the [changelog](CHANGELOG.md).
 
 ```ts
 import { field, group, interfaceFor, param, screen } from "vard-ui-spec";

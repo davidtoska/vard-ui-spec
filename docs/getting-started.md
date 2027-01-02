@@ -5,7 +5,7 @@ You need Node.js 22.18 or later, and the vard/1 document of your service: `vard.
 ## 1. Install
 
 ```sh
-npm install --save-dev --save-exact github:davidtoska/vard-ui-spec#v0.2.0
+npm install --save-dev --save-exact github:davidtoska/vard-ui-spec#v0.3.0
 ```
 
 The package is not on npm yet, so it is fetched from GitHub and built on your machine. With pnpm you must first allow it to run its build. pnpm prints the line to add.

@@ -1,4 +1,4 @@
 packages:
   - .
 onlyBuiltDependencies:
-  - "vard-spec@https://codeload.github.com/davidtoska/vard-spec/tar.gz/10c2729b809684f4e11a3a04dce029b7408c61b7"
+  - "vard-spec@https://codeload.github.com/davidtoska/vard-spec/tar.gz/9b4087fe7e986964e17584eaebb18479e4523c8d"
