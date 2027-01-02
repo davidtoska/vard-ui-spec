@@ -4,20 +4,22 @@ vard-ui-spec and vard-ui-format always have the same version.
 
 ## Unreleased
 
-From the first round of interfaces written by AI for services it had not seen. The language has no new function and no new type, and a valid interface gives the document it gave before.
+From the first round of interfaces written by AI for services it had not seen. The language has no new function and no new type.
+
+**One interface that built in 0.2.0 is now refused.** `ui.list(..., { row_actions: [...] })`, with `row_actions` written alone and no `rowActions` beside it, gave a valid document in 0.2.0, and 0.2.0 said so in its changelog. `vard-ui build` now answers `NOT_COMPILED`, and `compile` throws: write `rowActions`. The types never accepted `row_actions`, so only an interface written without them, or past them, is hit. Every other valid interface gives the document it gave before. See `compile` below.
 
 ### The command
 
-- **`vard-ui build` without `--out` checks the interface, and writes nothing.** `vard-ui build interface.vard-ui.ts --service vard.json --json` is the command of the guide, and it answered `build needs --out.` With a valid interface it says `Valid. Nothing was written: there is no --out.` on stderr, and the exit code is 0. `--check` compares with the file of `--out`, and without one it has nothing to compare.
-- **A file that cannot be loaded is told with the place.** A missing comma, or a name that is not defined, gave `Cannot load interface.vard-ui.ts: bookz is not defined`. Under it is now `at`, the file and the line. The exit code is 2, as before.
-- **`vard-ui build` names a key as the language writes it.** `"colums" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty.` Before, the list had `type`, `view` and `row_actions`, which no one writes. A screen is told `show`, and not `root` and `components`. `vard-ui check` reads a document, and names what the document has.
+- **`vard-ui build` without `--out` checks the interface, and writes nothing.** `vard-ui build interface.vard-ui.ts --service vard.json --json` is the command of the guide, and it answered `build needs --out.` With a valid interface it says `Valid. Nothing was written: there is no --out.` on stderr, and the exit code is 0. `--check` compares with the file of `--out`, so `--check` without `--out` is wrong use: `build --check needs --out.`, with the exit code 2.
+- **A file that cannot be loaded is told with the place.** A missing comma, or a name that is not defined, gave `Cannot load interface.vard-ui.ts: bookz is not defined`. Under it is now `at`, the file and the line, also when the path has a parenthesis. The exit code is 2, as before.
+- **`vard-ui build` names a key as the language writes it.** `"colums" cannot be written here. Use: id, params, filters, columns, sort, layout, density, open, rowActions, empty.` Before, the list had `type`, `view` and `row_actions`, which no one writes. A screen is told `show`, and not `root` and `components`. `vard-ui check` reads a document, and names what the document has. So does `vard-ui build` for a key of the language in a component written by hand: `rowActions` in `{ type: "list", ... }` is told `row_actions`.
 - `fixed(undefined)` is told `A value is written with param(...), field(...), output(...) or fixed(...), and fixed(...) needs a value.` Before, it named a key `value`.
-- An `id` that is not a name gives one error, at the component. Before, there was one more at the place that points at it. No screens gives one error too, and nothing about `start`.
+- An `id` that is not a name gives one error, at the component. Before, there was one more at the place that points at it. A name that is wrong at another place, such as a param of the screen, is still told, also when it is the same as the id. No screens gives one error too, and nothing about `start`.
 - **`NOT_COMPILED` has a path**, such as `/screens/projects/components/project_list_list`, also with `--json`. Without `--json` it is printed as every other error, with the code and the path, and with `1 error(s). Nothing was written.`
 
 ### `compile`
 
-- **A key that a function writes itself is refused.** `ui.list(..., { row_actions: [...] })` is told `The list of "project.list" was given the key "row_actions". Write rowActions.` In 0.2.0 it followed along, and beside `rowActions` one of the two was lost without a word. The same holds for a `view`, a `command` or a `type` in the object a function takes, for `root` and `components` of a screen, and for the others a function sets: before, they took the place of what the function was called with.
+- **A key that a function writes itself is refused.** `ui.list(..., { row_actions: [...] })` is told `The list of "project.list" was given the key "row_actions". Write rowActions.` In 0.2.0 `row_actions` alone followed along and built, and beside `rowActions` one of the two was lost without a word. Now both are refused, so this breaks an interface that wrote `row_actions` alone. The same holds for a `view`, a `command` or a `type` in the object a function takes, for `root` and `components` of a screen, and for the others a function sets: before, they took the place of what the function was called with.
 - The errors of `compile` have a `path`: the screen, and the component when it has an id.
 
 ### The documentation

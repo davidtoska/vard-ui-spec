@@ -23,7 +23,7 @@ const USAGE = `vard-ui: write a vard-ui/1 interface in TypeScript
   --service <file>  The vard/1 document of the service.
   --out <file>      The file to write. Only build can be without it.
   --client <name>   Only the views and commands that this client may use. Without it: all.
-  --check           Writes nothing, and fails if the file of --out is not up to date.
+  --check           Writes nothing, and fails if the file of --out is not up to date. Needs --out.
   --json            Prints the result on stdout as JSON: { valid, errors, warnings }.
   -h, --help        Prints this text.
 
@@ -53,7 +53,8 @@ function placeOf(err: unknown): string | undefined {
   const own = dirname(fileURLToPath(import.meta.url)) + sep;
   const stack = err instanceof Error && typeof err.stack === "string" ? err.stack : "";
   for (const line of stack.split("\n")) {
-    const found = /(file:\/\/[^\s()]+?):(\d+)(?::(\d+))?\)?$/.exec(line.trim());
+    // A path can have a parenthesis of its own, so the place is the numbers the line ends with.
+    const found = /(file:\/\/\S+?):(\d+)(?::(\d+))?\)?$/.exec(line.trim());
     if (!found) continue;
     let file: string;
     try {
@@ -101,6 +102,9 @@ function written(doc: any, path: string): Record<string, string | null> | undefi
 const KEYS = /^"(.*)" is not part of the format here\. Use: (.*?)\.(?: Did you mean "(.*)"\?)?$/s;
 const ONE_SOURCE = "A value comes from exactly one of: param, field, output, value.";
 const BAD_NAME = /^"(.*)" is not a valid name here\./s;
+// The places of a screen that point at a component by its id.
+const POINTS =
+  /^\/screens\/[^/]+\/(?:root|components\/[^/]+\/(?:children|row_actions|actions)\/\d+)$/;
 
 /**
  * What the validator found, as build tells it: with the keys as the language writes them, and
@@ -119,7 +123,10 @@ function spoken(found: Diagnostic[], doc: any): Diagnostic[] {
         ...keys[2]!.split(", ").map(name).filter(Boolean),
       ].join(", ");
       const close = keys[3] === undefined ? null : name(keys[3]);
-      message = `"${keys[1]}" cannot be written here. Use: ${use}.${close ? ` Did you mean "${close}"?` : ""}`;
+      // A component written by hand can hold a key of the language, where the document has
+      // another. Then the keys of the document are the ones to tell.
+      if (!use.split(", ").includes(keys[1]!))
+        message = `"${keys[1]}" cannot be written here. Use: ${use}.${close ? ` Did you mean "${close}"?` : ""}`;
     }
     if (d.code === "SCHEMA" && message === ONE_SOURCE) {
       message =
@@ -131,7 +138,7 @@ function spoken(found: Diagnostic[], doc: any): Diagnostic[] {
     }
     // An id that is not a name is wrong where it is given, and again where a parent points at it.
     const bad = d.code === "SCHEMA" ? BAD_NAME.exec(message) : null;
-    if (bad && !/\/components\/[^/]+$/.test(d.path)) {
+    if (bad && POINTS.test(d.path)) {
       const screen = /^\/screens\/[^/]+/.exec(d.path)?.[0];
       const id = bad[1]!.replaceAll("~", "~0").replaceAll("/", "~1");
       if (screen && found.some((other) => other.path === `${screen}/components/${id}`)) continue;
@@ -215,6 +222,8 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (!values.service) throw new Usage(`${action} needs --service.`);
+  // --check compares with the file of --out. Without one it would be passed by.
+  if (values.check && !values.out) throw new Usage("build --check needs --out.");
   const service = readJson(values.service);
   let doc: unknown;
   if (action === "check") doc = readJson(file);

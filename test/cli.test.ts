@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -196,12 +197,15 @@ test("--help names every command and every option, and a command only takes its 
     const needed = takes.filter((option) => !line.includes(`[${option}`));
     const base = [action, file, ...needed.flatMap((option) => [option, ...(value[option] ?? [])])];
     assert.equal(run(...base).code, 0, base.join(" "));
+    // --check compares with the file of --out, so build is given one with it.
+    const out = needed.includes("--out") ? [] : ["--out", ...value["--out"]!];
     for (const option of options) {
       const args = takes.includes(option)
         ? [...base, ...(needed.includes(option) ? [] : [option, ...(value[option] ?? [])])]
         : [...base, option, ...(value[option] ?? [])];
+      if (option === "--check" && takes.includes(option)) args.push(...out);
       // The file is written again first, so that --check has something up to date to compare.
-      if (option === "--check") run(...base);
+      if (option === "--check") run(...base, ...out);
       const result = run(...args);
       if (takes.includes(option)) assert.equal(result.code, 0, args.join(" "));
       else {
@@ -383,7 +387,12 @@ test("build without --out checks the interface, and writes nothing", () => {
   const args = ["build", "interface.vard-ui.ts", "--service", "vard.json"];
   const told = "Valid. Nothing was written: there is no --out.\n";
   assert.deepEqual(run(...args), { code: 0, out: "", err: told });
-  assert.deepEqual(run(...args, "--check"), { code: 0, out: "", err: told });
+  // --check compares with the file of --out, so without one it is wrong use.
+  assert.deepEqual(run(...args, "--check"), {
+    code: 2,
+    out: "",
+    err: "build --check needs --out.\n",
+  });
   const json = run(...args, "--json");
   assert.deepEqual([json.code, json.err], [0, told]);
   assert.deepEqual(JSON.parse(json.out), { valid: true, errors: [], warnings: [] });
@@ -493,6 +502,19 @@ test("build names the keys as the language writes them, and check as the documen
       one('text("a", { id: "my id!" })'),
       'SCHEMA /screens/projects/components/my id!\n  "my id!" is not a valid id of a component. Use snake_case with at most 60 characters, such as task_list.\n',
     ],
+    // A name that is wrong at another place is another mistake, also when it is the same as the id.
+    [
+      small(
+        'screen("projects", { title: "P", params: { "my id!": "string" }, show: text("a", { id: "my id!" }) })',
+      ),
+      'SCHEMA /screens/projects/params/my id!\n  "my id!" is not a valid name here. Use snake_case with at most 60 characters, such as task_list.\nSCHEMA /screens/projects/components/my id!\n  "my id!" is not a valid id of a component. Use snake_case with at most 60 characters, such as task_list.\n',
+      2,
+    ],
+    // A component written by hand has the keys of the document, and is told those.
+    [
+      one('{ type: "list", view: "project.list", columns: [{ field: "name" }], rowActions: [] }'),
+      `UNKNOWN_KEY ${list}/rowActions\n  "rowActions" is not part of the format here. Use: type, view, params, filters, columns, sort, layout, density, open, row_actions, empty. Did you mean "row_actions"?\n`,
+    ],
     // No screens: start may be left out, so nothing is said about it.
     [small(""), "SCHEMA /screens\n  Must not be empty.\n"],
   ];
@@ -530,5 +552,20 @@ test("a file that cannot be loaded is told with the place in it", () => {
   assert.deepEqual(
     [thrown.code, thrown.err],
     [2, `Cannot load small.vard-ui.ts: No.${place("5:7")}`],
+  );
+  // A path with a parenthesis, which the stack has as it is.
+  mkdirSync(join(dir, "a (b)"));
+  copyFileSync(join(dir, "service.ts"), join(dir, "a (b)", "service.ts"));
+  writeFileSync(
+    join(dir, "a (b)", "small.vard-ui.ts"),
+    source.replace("ui.define(", "uii.define("),
+  );
+  const inside = run("build", "a (b)/small.vard-ui.ts", "--service", "vard.json");
+  assert.deepEqual(
+    [inside.code, inside.err],
+    [
+      2,
+      `Cannot load a (b)/small.vard-ui.ts: uii is not defined\nat ${join(dir, "a (b)", "small.vard-ui.ts")}:7:16\n`,
+    ],
   );
 });

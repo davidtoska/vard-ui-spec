@@ -77,7 +77,7 @@ vard-ui check vard-ui.json --service vard.json
 | `--service <file>` | `build`, `check` | The vard/1 document of the service. Needed |
 | `--out <file>` | `types`, `build` | The file to write. Needed by `types`. Without it, `build` checks the interface and writes nothing |
 | `--client <name>` | `types` | Only the views and commands this client may use. Without it: those of every client |
-| `--check` | `types`, `build` | Writes nothing, and fails when the file of `--out` is not up to date |
+| `--check` | `types`, `build` | Writes nothing, and fails when the file of `--out` is not up to date. Needs `--out` |
 | `--json` | `build`, `check` | Prints `{ valid, errors, warnings }` on stdout |
 | `-h`, `--help` | | Prints all of this |
 
